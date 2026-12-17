@@ -1,0 +1,32 @@
+Acc_BB	Tripo_BB_BaseColor
+Acc_HL	Tripo_HL_BaseColor
+Acc_HR	Tripo_HR_BaseColor
+Acc_RL	Acc_RL_geo.001
+Acc_RR	Acc_RR_geo.001
+CuffHand_L.001	Tripo_L_BaseColor.001
+CuffHand_R.001	Tripo_R_BaseColor.001
+EyeWhite_L.001	texL_white.png.001
+EyeWhite_R.001	texR_white.png.001
+Hair.002	Hair_BaseColor_v68_teachertone
+Hand_Skin.001	Hand_Skin_Voy.001
+Head_Accessories.002	Head_Accessories_BaseColor.003
+Head_Skin - rebuilt mouth	Head_Skin_BaseColor_v76.001
+Iris_L.001	texL_iris_base.png
+Iris_R.001	texR_iris_base.png
+Mouth inner	颜.png.001
+Mouth tongue	颜.png.001
+SkirtBow_BL	Tripo_BL_BaseColor
+SkirtBow_BR	Tripo_BR_BaseColor
+SkirtBow_FL	Tripo_FL_BaseColor
+SkirtBow_FR	Tripo_FR_BaseColor
+Teacher_Ahoge_1	TripoTrial_Hair_BaseColor
+Teacher_EarFins_0	Head_Accessories_BaseColor.002
+Teacher_EarFins_1	Head_Accessories_BaseColor.002
+Teacher_HeadBows_0	Head_Accessories_BaseColor.002
+Teacher_HeadBows_1	Head_Accessories_BaseColor.002
+Teacher_Headdress_2	cap.png
+Tripo_legs.001	Tripo_legs_BaseColor.001
+tripo_mat_2d0dc00d.001	Color.jpg.001
+Tripo_skirt_fb_v65	Tripo_skirt_BaseColor_v73
+Tripo_sleeves.001	Tripo_sleeves_BaseColor.001
+Tripo_torso.001	Tripo_torso_BaseColor_v73.001

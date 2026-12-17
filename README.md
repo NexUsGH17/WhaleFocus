@@ -1,0 +1,55 @@
+# WhaleFocus 0.9 Beta
+
+WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
+
+**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.0-beta/WhaleFocus-0.9-Beta-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.0-beta)
+
+完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
+
+## 打开工程
+
+1. 在 Unity Hub 安装 Unity **6000.6.10f1** 和 Windows 构建支持。
+2. 打开仓库中的 `UnityApp` 目录，等待依赖与资源导入完成。
+3. 需要还原完整房间时，将已有的 3D Everything **Modern Office** 资源包导入到 `UnityApp/Assets/Modern Office/`。请保留原包的目录和 GUID。此资源包由项目的 `.gitignore` 排除，房间里部分道具和打包所用的版权说明依赖它。
+4. 打开 `Assets/Scenes/WhaleFocus.unity`，点击 Play。程序在运行时搭建房间。
+
+## 测试和构建
+
+在仓库根目录用 PowerShell 运行以下命令。测试使用 Unity 附带的 .NET SDK，默认路径为 Unity Hub 的标准安装目录。
+
+```powershell
+.\Tools\CheckRelease.ps1
+```
+
+关闭同一项目的 Unity 编辑器后，可以从命令行构建 Windows x64 版本。
+
+```powershell
+$editor = "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe"
+$project = (Resolve-Path .\UnityApp).Path
+& $editor -batchmode -quit -projectPath $project -executeMethod BuildPlayer.Run -logFile "$PWD\unity-build.log" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "请检查 unity-build.log" }
+.\Tools\BuildVoice.ps1
+```
+
+输出文件为 `Build/WhaleFocus.exe`。需要生成配布包时，请先检查 `Tools/PackageBeta.ps1` 所列依赖。打包脚本会读取 Modern Office 自带的 Readme.txt。
+
+## 源码目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `UnityApp/Assets/Scripts` | 计时、待办、界面、房间、天气与角色动作 |
+| `UnityApp/Assets/Scripts/Ai` | 本地陪伴、在线模型和项目助手 |
+| `UnityApp/Assets/StreamingAssets/Cast` | 八个角色的运行时数据 |
+| `UnityApp/Assets/Editor` | Unity 场景生成、构建与编辑器测试 |
+| `Tools` | 检查脚本、语音辅助、模型处理和打包工具 |
+| `Prototype` | 早期网页原型 |
+
+这是当前版本的源码快照。原始美术工程、旧版角色文件、个人设置、历史开发日志和视频配音工具均未收录。部分早期美术处理脚本依赖本地原始文件和路径。在线模型密钥应在程序中自行配置，请勿提交到仓库。
+
+## 署名与使用说明
+
+- [使用说明](docs/BETA-README.txt) 和 [随包署名](docs/BETA-CREDITS.txt)
+- [项目署名](CREDITS.md) 和 [素材来源](docs/ASSET-SOURCES.md)
+- [代码许可](LICENSE) 和 [素材使用说明](LICENSE-ASSETS.md)
+
+本项目为非官方、非商业同人作品。第三方组件、角色设计和美术素材各自保留原有的署名与许可条件。

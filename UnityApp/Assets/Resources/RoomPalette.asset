@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2a49cdebddb4b841aede352759f87b8, type: 3}
+  m_Name: RoomPalette
+  m_EditorClassIdentifier: Assembly-CSharp::WhaleFocus.RoomPalette
+  entries:
+  - name: rug_gaming_round
+    prefab: {fileID: 919132149155446097, guid: 824b364041fe19b489cfdcda11e1d9aa, type: 3}
+  - name: gaming_desk_l_shape
+    prefab: {fileID: 919132149155446097, guid: 6359ce1eebb06ef4c8a15a984e67fbfb, type: 3}
+  - name: monitor_ultrawide
+    prefab: {fileID: 919132149155446097, guid: 6047075ccf52c984ea12cb3ce7018e7a, type: 3}
+  - name: monitor_vertical_chat
+    prefab: {fileID: 919132149155446097, guid: a3b0dc64c2fbcf94a912d1d5c7791791, type: 3}
+  - name: mousepad_xl
+    prefab: {fileID: 919132149155446097, guid: bcdb6ec68885bdd4392531339dbe26b4, type: 3}
+  - name: keyboard_rgb
+    prefab: {fileID: 919132149155446097, guid: 4f2891b6ac301334ea3bc6a2b693a81b, type: 3}
+  - name: mouse_gaming
+    prefab: {fileID: 919132149155446097, guid: 41625f62d7822a64997c07f9f54c4e6c, type: 3}
+  - name: headset_on_stand
+    prefab: {fileID: 919132149155446097, guid: cc92c019550d3d74c89f94ff88fbf128, type: 3}
+  - name: stream_deck_pad
+    prefab: {fileID: 919132149155446097, guid: b48c3761689479f4185f2c5a4f3f2c8f, type: 3}
+  - name: microphone_boom_arm
+    prefab: {fileID: 919132149155446097, guid: 7d31545427955c746b61e1162b44ad99, type: 3}
+  - name: lamp_desk_clip
+    prefab: {fileID: 919132149155446097, guid: 52958749309b04f4b87c08d992f5ec66, type: 3}
+  - name: plant_cactus_desk
+    prefab: {fileID: 919132149155446097, guid: 6e82371f04d47af41b6d3a2bc2562493, type: 3}
+  - name: energy_can
+    prefab: {fileID: 919132149155446097, guid: 3f40e8098b40565478c08120ddcf2542, type: 3}
+  - name: pc_tower_glass
+    prefab: {fileID: 919132149155446097, guid: 6b0b40f3cf5f11f448a1fd881fb6335f, type: 3}
+  - name: acoustic_foam_panel_set
+    prefab: {fileID: 919132149155446097, guid: d7193aed0ba1d2f499ae63e28fe361d4, type: 3}
+  - name: hex_led_panels
+    prefab: {fileID: 919132149155446097, guid: ce6624b12067e1e4788bf4f093f0b511, type: 3}
+  - name: neon_sign_logo
+    prefab: {fileID: 919132149155446097, guid: f04d770cc0f276d44a932e329cabb46a, type: 3}
+  - name: coat_hooks_hoodies
+    prefab: {fileID: 919132149155446097, guid: 49b1000e7c5bac34daa20947cdda3875, type: 3}
+  - name: bookshelf_cube_unit
+    prefab: {fileID: 919132149155446097, guid: 9d33917842a789a4c89fe03ffc99ac66, type: 3}
+  - name: led_strip_wall
+    prefab: {fileID: 919132149155446097, guid: 3c680dc2a7b9e054dad20d78d9fad9e7, type: 3}
+  - name: shelf_wall_floating
+    prefab: {fileID: 919132149155446097, guid: 9c9e49c292dcebd45acb27d667a5b9bc, type: 3}
+  - name: figurine_set
+    prefab: {fileID: 919132149155446097, guid: 54a0617918c42bc4fb7a486a573b9afd, type: 3}
+  - name: plant_pothos_shelf
+    prefab: {fileID: 919132149155446097, guid: 1505d6323d209b84c886d2ad74acf185, type: 3}
+  - name: clock_digital_wall
+    prefab: {fileID: 919132149155446097, guid: 09822a7af3fa7fa4dab945888b9b310b, type: 3}
+  - name: gaming_chair
+    prefab: {fileID: 919132149155446097, guid: 5ab7fad24651c7343a325cbbb0c262be, type: 3}
+  - name: Chair
+    prefab: {fileID: 152674, guid: 733966e0ed75c5c418c6f63a09b92779, type: 3}
+  - name: Table 2
+    prefab: {fileID: 101240, guid: 651c268bc395de846997feac020cf89e, type: 3}
+  - name: Plant 5
+    prefab: {fileID: 136218, guid: 22a9ebf4428fc70408937c4ceeb608ce, type: 3}

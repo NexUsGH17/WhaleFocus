@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using static System.Math;
+
+namespace WhaleFocus
+{
+    // Face coordinates are measured in a common orthographic projection of the bind pose.
+    internal sealed class CastFace
+    {
+        readonly float closure;
+        readonly bool openMouth, whale;
+        readonly float lx,ly,rx,ry,mx,my,half,tall,depth;
+        public CastFace(string id)
+        {
+            whale=id=="deepseek";
+            openMouth=whale||id=="xai";
+            closure=openMouth?.968f:.942f;
+            float[] p;
+            switch(id){
+                case "deepseek": p=new float[]{102,225,198,225,150,294,32,18,113};break;
+                case "openai": p=new float[]{106,232,190,231,146,273,29,15,85};break;
+                case "claude": p=new float[]{102,179,191,178,148,237,27,15,91};break;
+                case "glm": p=new float[]{95,207,190,206,144,269,28,16,78};break;
+                case "kimi": p=new float[]{104,215,204,205,156,272,27,16,101};break;
+                case "qwen": p=new float[]{104,202,194,200,150,256,26,16,97};break;
+                case "gemini": p=new float[]{106,228,211,226,156,288,32,20,101};break;
+                case "xai": p=new float[]{97,279,198,275,151,338,31,17,77};break;
+                default:throw new ArgumentException("Unknown cast member");
+            }
+            lx=p[0];ly=p[1];rx=p[2];ry=p[3];mx=p[4];my=p[5];half=p[6];tall=p[7];depth=p[8];
+        }
+        internal (float x,float y,float z) LipPoint=>((150-mx)/1120f,(1620-my)/1120f,(depth+9)/1000f);
+        internal struct Sample
+        {
+            public float x,y,z;
+            public Sample(float u,float v,float w){x=150-1120*u;y=1620-1120*v;z=w*1000;}
+        }
+        static float Fade(float x,float a,float b){
+            float t=Max(0,Min(1,(x-a)/(b-a)));return 1-t*t*(3-2*t);
+        }
+        public void Evaluate(Sample v,out float blink,out float smile,out float glance)
+        {
+            bool left=v.x<(lx+rx)*.5f;
+            float x=(v.x-(left?lx:rx))/half;
+            float y=v.y-(left?ly:ry);
+            float skin=Fade(Abs(v.z-depth),16,30);
+            float horizontal=Fade(Abs(x),.76f,1.24f);
+            float lash=tall*(.36f-.27f*x*x);
+            float d=Max(-tall-1,Min(tall+1,y));
+            // Compress toward a curved lash line, extending the surrounding skin over the iris.
+            blink=(d*closure-lash)*skin*horizontal*Fade(Abs(y),tall+1,tall+26)/1120;
+            glance=skin*Fade(Abs(x),.36f,.94f)*Fade(Abs(y),5,tall)*.00225f;
+            float lip=Abs(v.x-mx);
+            smile=Fade(Abs(v.z-depth-9),15,32)*Fade(lip,15,32)*Fade(Abs(v.y-my),5,19)
+                *(.0003f+.0025f*(1-Fade(lip,3,15)));
+        }
+        // Restore the original painted vowel for two characters. For closed
+        // portraits stretch just the lip line and lower the chin slightly.
+        public float SpeechLift(Sample v)
+        {
+            float x=Abs(v.x-mx),y=v.y-my;
+            if(x>36||y< -18||y>43)return 0;
+            float mask=Fade(Abs(v.z-depth-8),16,31);
+            float chin=1.9f*Fade(x,12,36)*(1-Fade(y,0,16))*Fade(y,29,43);
+            float lip=openMouth?0:Fade(x,5,16)*Fade(Abs(y),4,17)*
+                (1.9f+3.9f*Max(-1,Min(1,y/2.6f)));
+            return -mask*(chin+lip)/1120;
+        }
+        // These two scans have a painted open mouth. Compress the painted region
+        // on the original chin surface, preserving depth even in profile.
+        public void RestLips(int[] original,int count,Func<int,Sample> point,Action<int,float,float,float> move)
+        {
+            if(!openMouth)return;
+            var surface=new List<Sample>();
+            for(int j=0;j<original.Length;j+=3){
+                var a=point(original[j]);var b=point(original[j+1]);var c=point(original[j+2]);
+                if(Min(a.z,Min(b.z,c.z))<depth-18 ||
+                    Min(a.x,Min(b.x,c.x))>mx+38||Max(a.x,Max(b.x,c.x))<mx-38||
+                    Min(a.y,Min(b.y,c.y))>my+26||Max(a.y,Max(b.y,c.y))<my-26)continue;
+                surface.Add(a);surface.Add(b);surface.Add(c);
+            }
+            for(int i=0;i<count;i++){
+                var v=point(i);
+                float x=v.x-mx,y=v.y-my;
+                if(Abs(x)>=36||Abs(y)>=25||v.z<depth-6)continue;
+                float mask=Fade(Abs(x),19,36)*Fade(Abs(y),12,25);
+                float u=v.x-.205f*x*mask;
+                float w=v.y-mask*(.886f*Max(-12,Min(12,y))+.0055f*x*x+.6f);
+                float z=float.MinValue;
+                for(int j=0;j<surface.Count;j+=3){
+                    var a=surface[j];var b=surface[j+1];var c=surface[j+2];
+                    float dx=b.x-a.x,dy=b.y-a.y,ex=c.x-a.x,ey=c.y-a.y;
+                    float det=dx*ey-dy*ex;
+                    if(Abs(det)<.0001f)continue;
+                    float r=((u-a.x)*ey-(w-a.y)*ex)/det;
+                    float t=((w-a.y)*dx-(u-a.x)*dy)/det;
+                    if(r>=-.0001f&&t>=-.0001f&&r+t<=1.0001f)
+                        z=Max(z,a.z+r*(b.z-a.z)+t*(c.z-a.z));
+                }
+                if(Abs(z-v.z)<15)move(i,(150-u)/1120,(1620-w)/1120,z/1000);
+            }
+        }
+        // Blend the whale's angular jaw toward a rounded profile. Work in
+        // bind space so split UV seams receive identical displacements.
+        public float JawLift(Sample v)
+        {
+            if(!whale||v.y<=304||v.y>=338||v.z<=72||v.z>=117)return 0;
+            float x=v.x-150;
+            if(Abs(x)>=52)return 0;
+            float z=v.z-99;
+            float arc=329-.67f*((float)Sqrt(x*x+225)-15)-.021f*z*z;
+            float mask=Fade(Abs(x),20,52)*Fade(Abs(z),10,18)
+                *(1-Fade(v.y,304,316))*Fade(v.y,331,338);
+            return mask*.82f*Max(-5,Min(5,v.y-arc))/1120;
+        }
+        // Split only long edges around eyelids, lips and jaw. Adjacent triangles share the same midpoint.
+        public int[] Refine(int[] triangles,Func<int,Sample> point,Func<int,int,int> add)
+        {
+            for(int pass=0;pass<4;pass++){
+                var cache=new Dictionary<long,int>();
+                var result=new List<int>(triangles.Length+6000);
+                int Mid(int i,int j){
+                    var a=point(i);var b=point(j);
+                    float x=(a.x+b.x)*.5f,y=(a.y+b.y)*.5f;
+                    bool left=x<(lx+rx)*.5f;
+                    bool lip=openMouth?Abs(x-mx)<39&&Abs(y-my)<27:
+                        Abs(x-mx)<23&&Abs(y-my)<21;
+                    bool jaw=whale&&Abs(x-150)<55&&y>298&&y<342&&
+                        (a.z+b.z)*.5f>68&&(a.z+b.z)*.5f<121;
+                    if(!jaw&&Abs((a.z+b.z)*.5f-depth)>32)return -1;
+                    if(!lip&&!jaw&&(pass>=2||Abs(x-(left?lx:rx))>half+14||Abs(y-(left?ly:ry))>tall+27))return -1;
+                    float dx=a.x-b.x,dy=a.y-b.y;
+                    float dz=jaw?a.z-b.z:0;
+                    if(dx*dx+dy*dy+dz*dz<(lip?(openMouth?10:4):27))return -1;
+                    long key=((long)Min(i,j)<<32)|(uint)Max(i,j);
+                    if(!cache.TryGetValue(key,out int k))cache[key]=k=add(i,j);
+                    return k;
+                }
+                void Tri(int a,int b,int c){result.Add(a);result.Add(b);result.Add(c);}
+                void Two(int a,int b,int c,int ab,int bc){
+                    Tri(ab,b,bc);Tri(a,ab,bc);Tri(a,bc,c);
+                }
+                for(int i=0;i<triangles.Length;i+=3){
+                    int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                    int u=Mid(a,b),v=Mid(b,c),w=Mid(c,a);
+                    if(u>=0&&v>=0&&w>=0){Tri(a,u,w);Tri(u,b,v);Tri(v,c,w);Tri(u,v,w);}
+                    else if(u>=0&&v>=0)Two(a,b,c,u,v);
+                    else if(v>=0&&w>=0)Two(b,c,a,v,w);
+                    else if(w>=0&&u>=0)Two(c,a,b,w,u);
+                    else if(u>=0){Tri(a,u,c);Tri(u,b,c);}
+                    else if(v>=0){Tri(b,v,a);Tri(v,c,a);}
+                    else if(w>=0){Tri(c,w,b);Tri(w,a,b);}
+                    else Tri(a,b,c);
+                }
+                triangles=result.ToArray();
+                if(cache.Count==0)break;
+            }
+            return triangles;
+        }
+    }
+}

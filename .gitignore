@@ -1,0 +1,48 @@
+﻿# Unity 生成物
+UnityApp/[Ll]ibrary/
+UnityApp/[Tt]emp/
+UnityApp/[Oo]bj/
+UnityApp/[Ll]ogs/
+UnityApp/[Uu]ser[Ss]ettings/
+UnityApp/Build/
+Build/
+*.csproj
+*.sln
+.vs/
+.idea/
+
+# 第三方大文件：本地保留，不进 git（授权也要求不随代码分发）
+third_party/
+UnityApp/Assets/Models/*.vrm
+UnityApp/Assets/Models/*.fbx
+UnityApp/Assets/Models/Textures/
+
+# 构建/调试日志
+docs/unity_*.log
+docs/player*.log
+UnityApp/*.log
+UnityApp/Assets/Models/*.fbm/
+docs/claude_*.log
+
+# 导入的资源包（本地保留，不进仓库）
+UnityApp/Assets/Modern Office/
+
+# Local-only runtime data, personal configuration, and development logs
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.log
+*.dmp
+*.user
+*.suo
+*.slnx
+__pycache__/
+*.pyc
+.vscode/
+band/
+docs/preview/
+UnityApp/MemoryCaptures/
+UnityApp/Recordings/
+UnityApp/Builds/

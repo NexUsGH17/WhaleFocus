@@ -1,0 +1,78 @@
+WhaleFocus 0.9 Beta  ·  制作与署名
+===================================
+
+WhaleFocus contributors 制作。免费、非商业的同人作品，无广告、无内购。
+本作与所涉及的 AI 品牌、服务商及创作者均无官方隶属关系，署名不代表背书。
+
+角色与原画
+----------
+
+上善无形（上善）　原创角色「溟月」鲸鱼娘
+pixiv  https://www.pixiv.net/users/62155430
+哔哩哔哩  https://b23.tv/8h5L4xz
+
+ZipZipPipe　八位角色的形象参考与设计
+pixiv  https://www.pixiv.net/users/18604994
+哔哩哔哩  https://b23.tv/Pnw6nG8
+
+  DeepSeek · 鲸鱼娘「溟月」　原作 上善无形，DeepSeek 元素版二次设计 ZipZipPipe
+  GPT · 白银龙　形象设计 ZipZipPipe
+  Claude　形象设计 ZipZipPipe
+  GLM　形象设计 ZipZipPipe
+  Kimi　形象设计 ZipZipPipe
+  千问（Qwen）　形象设计 ZipZipPipe
+  Gemini　形象设计 ZipZipPipe
+  Grok　形象设计 ZipZipPipe
+
+鲸鱼娘原角色著作权归上善无形。根据 ZipZipPipe 于 2026-08-02 发布的《素材来源与使用声明》，
+其二次设计中的独创部分归 ZipZipPipe。原形象及本作对其所作的改编按 CC BY-NC-SA 4.0
+（署名、非商业性使用、相同方式共享）发布。转发请保留作者、上述链接、改动记录与许可说明。
+https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh
+
+三维角色制作使用 Meshy（https://www.meshy.ai/）。项目组对参考图及素材做了裁切、缩放、
+调色和三维化，转换模型格式，适配骨骼、蒙皮、表情、手势、坐姿、袖口与发丝运动。
+本作使用三维角色，未使用氵六青制作的 Live2D 绑定模型。
+
+房间、动作和画面
+----------------
+
+Modern Office  ·  3D Everything  ·  Copyright 2015 Everything
+随包保留原始说明 Notices/Modern-Office.txt。
+
+Universal Animation Library 1  ·  Quaternius（@Quaternius）
+https://quaternius.com/  ·  https://www.patreon.com/quaternius
+CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+原始说明见 Notices/UAL1_LICENSE_CC0.txt。
+
+房间与物件素材由项目方提供，包含 RoomProps、StreamerRoom、StreamerAlt、StreamerAlt2、StudyRoom。
+天空贴图由项目方提供，包含晴天、满月夜、阴天和夕阳。场景布局、材质调整、日夜照明、
+城市水岸、动态天气、角色程序动作和显示器适配由 WhaleFocus contributors 完成。
+
+右屏静态画面来自 OpenAI 的 Codex for Windows 官方截图，经格式转换和屏幕映射。
+https://developers.openai.com/images/codex/windows/codex-windows-dark.webp
+https://developers.openai.com/codex/changelog/
+
+环境声与语音
+------------
+
+WhaleFocus contributors 合成雨声、唱片底噪与铺底音。
+语音功能使用 Microsoft Windows / System.Speech，可选接入用户自行提供的 Piper。
+本包未附带 Piper 引擎或语音模型。
+
+气象与地理数据
+--------------
+
+天气数据和地点搜索  Open-Meteo  https://open-meteo.com/
+地名数据  GeoNames  https://www.geonames.org/
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+程序将天气数据转换为场景中的光照、云量、降水和风动效果。
+选用 IP 定位时使用 ipwho.is（IPWHOIS.io）和备用服务 FreeIPAPI。
+https://ipwho.is/  ·  https://freeipapi.com/
+
+程序与组件
+----------
+
+WhaleFocus contributors 的项目代码采用 MIT 许可，详见 LICENSE。
+引擎及运行组件包括 Unity、Mono、Unity UI 和 TextMesh Pro。引擎、第三方组件、
+模型、图像、品牌名称及标识分别归相应权利人。代码许可不改变各素材的许可。
+感谢各位原作者、工具作者和测试者。
