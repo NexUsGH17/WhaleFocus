@@ -38,7 +38,7 @@ public static class BuildApp
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
 
         PlayerSettings.productName = "WhaleFocus";
-        PlayerSettings.bundleVersion = "0.9.0";
+        PlayerSettings.bundleVersion = SettingsPanel.ReleaseVersion;
         PlayerSettings.companyName = "WhaleFocus";
         PlayerSettings.defaultScreenWidth = 1600;
         PlayerSettings.defaultScreenHeight = 900;

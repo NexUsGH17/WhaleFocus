@@ -58,6 +58,16 @@ namespace WhaleFocus
                 panel.focusField.text = "42";
                 about.onClick.Invoke();
                 Check("关于页单独显示", SettingsPanel.IsOpen && page.gameObject.activeSelf && !panel.panelRoot.activeSelf);
+                string Label(string id) => page.Find(id).GetComponent<Text>().text;
+                Check("工作室及制作人", Label("Studio") == "Ucore 优可工作室" &&
+                    Label("Producer").Replace(" ", "") == "制作人SoARCu9‘U7_N'A");
+                Check("AI 协作单独列出", Label("Collaboration") == "AI 协作" &&
+                    Label("Astra") == "Astra" && Label("AstraService") == "Codex" &&
+                    Label("Fish") == "肥鱼" && Label("FishService") == "DeepSeek" &&
+                    Label("Claude") == "小克" && Label("ClaudeService") == "Claude");
+                Check("版本号与构建一致", Label("Version").EndsWith("Ver. " + SettingsPanel.ReleaseVersion) &&
+                    panel.panelRoot.transform.Find("Title").GetComponent<Text>().text.EndsWith(SettingsPanel.ReleaseVersion) &&
+                    PlayerSettings.bundleVersion == SettingsPanel.ReleaseVersion);
                 var names = page.Find("Names").GetComponent<Text>().text.Replace(" ", "");
                 Check("仅有三位致谢", names == "海宝·牛森·山羊", names);
                 page.Find("BackToSettings").GetComponent<Button>().onClick.Invoke();

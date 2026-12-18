@@ -12,6 +12,8 @@ namespace WhaleFocus
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
+        public const string ReleaseVersion = "0.9.1";
+
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;
         public WhaleFocusApp app;
@@ -89,7 +91,7 @@ namespace WhaleFocus
 
             var title = MakeLabel("Title", panel, font, 18, Ink, TextAnchor.MiddleLeft);
             title.fontStyle = FontStyle.Bold;
-            title.text = "设置   ·   WhaleFocus 0.9 Beta";
+            title.text = "设置   ·   WhaleFocus " + ReleaseVersion;
             status=MakeLabel("SaveStatus",panel,font,13,Ink,TextAnchor.MiddleRight);
             Stretch(status.rectTransform,279f,22f,32f,30f);
             Stretch(title.rectTransform, 32f, 22f, 32f, 30f);
@@ -334,7 +336,7 @@ namespace WhaleFocus
             // A sibling page keeps the settings form intact, including unsaved input.
             var card = MakeRect("AboutPage", root);
             aboutRoot = card.gameObject;
-            Place(card, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(464, 310));
+            Place(card, Vector2.one * .5f, Vector2.one * .5f, Vector2.zero, new Vector2(496, 474));
             var bg = card.gameObject.AddComponent<Image>();
             bg.sprite = s_panel;
             bg.type = Image.Type.Sliced;
@@ -351,16 +353,41 @@ namespace WhaleFocus
                 if (bold) text.fontStyle = FontStyle.Bold;
                 Stretch(text.rectTransform, 16, top, 16, size + 14);
             }
-            Line("Title", "WhaleFocus", 29, Ink, 28, true);
-            Line("Version", "桌面番茄钟    ·    0.9 Beta", 15, Sub, 71);
-            Line("Thanks", "特别感谢", 16, UiTheme.Ice, 127);
-            Line("Names", "海宝     ·     牛森     ·     山羊", 24, Ink, 163, true);
-            foreach (int side in new[] { -1, 1 })
+            void Heading(string id, string value, float top, float gap)
             {
-                var rule = MakeRect("Rule", card);
-                Place(rule, new Vector2(.5f, 1), Vector2.one * .5f, new Vector2(side * 105, -142), new Vector2(99, 1));
-                rule.gameObject.AddComponent<Image>().color = UiTheme.Hairline;
+                Line(id, value, 16, UiTheme.Ice, top, true);
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var rule = MakeRect(id + (side < 0 ? "Left" : "Right"), card);
+                    float width = 186 - gap;
+                    Place(rule, new Vector2(.5f, 1), Vector2.one * .5f,
+                        new Vector2(side * (gap + width * .5f), -top - 15), new Vector2(width, 1));
+                    rule.gameObject.AddComponent<Image>().color = UiTheme.Hairline;
+                }
             }
+
+            void Assistant(string id, string name, string service, int column)
+            {
+                var anchor = new Vector2(.5f, 1);
+                var nickname = MakeLabel(id, card, font, 21, Ink, TextAnchor.MiddleCenter);
+                nickname.text = name;
+                nickname.fontStyle = FontStyle.Bold;
+                Place(nickname.rectTransform, anchor, anchor, new Vector2(column * 138, -224), new Vector2(134, 34));
+                var detail = MakeLabel(id + "Service", card, font, 15, Sub, TextAnchor.MiddleCenter);
+                detail.text = service;
+                Place(detail.rectTransform, anchor, anchor, new Vector2(column * 138, -258), new Vector2(134, 25));
+            }
+
+            Line("Title", "WhaleFocus", 30, Ink, 18, true);
+            Line("Version", "桌面番茄钟    ·    Ver. " + ReleaseVersion, 15, Sub, 60);
+            Heading("Studio", "Ucore 优可工作室", 105, 90);
+            Line("Producer", "制作人    SoARCu9‘U7_N'A", 21, Ink, 141, true);
+            Heading("Collaboration", "AI 协作", 188, 48);
+            Assistant("Astra", "Astra", "Codex", -1);
+            Assistant("Fish", "肥鱼", "DeepSeek", 0);
+            Assistant("Claude", "小克", "Claude", 1);
+            Heading("Thanks", "特别感谢", 304, 54);
+            Line("Names", "海宝     ·     牛森     ·     山羊", 22, Ink, 342, true);
             var back = MakeButton(card, "BackToSettings", font, new Vector2(.5f, 0),
                 new Vector2(0, 30), new Vector2(160, 40), UiTheme.Accent, out var backLabel);
             backLabel.text = "返回设置";

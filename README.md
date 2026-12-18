@@ -1,8 +1,8 @@
-# WhaleFocus 0.9 Beta
+# WhaleFocus 0.9.1
 
 WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
 
-**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.0-beta/WhaleFocus-0.9-Beta-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.0-beta)
+**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.1/WhaleFocus-0.9.1-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.1)
 
 完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
 
@@ -47,6 +47,10 @@ if ($LASTEXITCODE -ne 0) { throw "请检查 unity-build.log" }
 这是当前版本的源码快照。原始美术工程、旧版角色文件、个人设置、历史开发日志和视频配音工具均未收录。部分早期美术处理脚本依赖本地原始文件和路径。在线模型密钥应在程序中自行配置，请勿提交到仓库。
 
 ## 署名与使用说明
+
+**Ucore 优可工作室**　·　制作人 SoARCu9‘U7_N'A
+
+AI 协作由 Astra（Codex）、肥鱼（DeepSeek）和小克（Claude）完成。特别感谢海宝、牛森、山羊。
 
 - [使用说明](docs/BETA-README.txt) 和 [随包署名](docs/BETA-CREDITS.txt)
 - [项目署名](CREDITS.md) 和 [素材来源](docs/ASSET-SOURCES.md)
