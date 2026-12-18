@@ -128,7 +128,13 @@ namespace WhaleFocus.Ai
         {
             var json = new StringBuilder("{\"model\":");
             Quote(json, cfg.model);
-            json.Append(",\"max_tokens\":").Append(cfg.maxTokens.ToString(CultureInfo.InvariantCulture));
+            json.Append(",\"max_tokens\":").Append(cfg.OutputLimit.ToString(CultureInfo.InvariantCulture));
+            if (!string.IsNullOrEmpty(cfg.effort))
+            {
+                json.Append(",\"thinking\":{\"type\":\"adaptive\"},\"output_config\":{\"effort\":");
+                Quote(json, cfg.effort);
+                json.Append('}');
+            }
             var system = new List<string>();
             foreach (var message in messages)
                 if (message.role == Role.System) system.Add(message.text ?? "");

@@ -66,10 +66,11 @@ class BakeCast {
         "gpt"=>new(16,52,10,23,29,12,31,12,16,60,-1,12),
         "Claude"=>new(16,53,0,23,28,1,31,8,6,62,-1,3),
         "glm"=>new(16,51,6,23,28,6,32,9,10,60,-2,8),
-        "kimi"=>new(16,51,10,22,27,10,25,9,16,61,-2,10),
+        "kimi"=>new(15.3f,54.5f,6,21.2f,30,8.5f,25.1f,11,9.9f,65,-2,6),
         "qwen"=>new(16,47,3,25,27,10,36,15,18,56,-4,4),
         "gemini"=>new(16,50,10,23,27,11,34,9,11,58,-4,12),
-        "grok"=>new(16,51,3,24,27,5,34,10,9,60,-3,5),
+        // Blonde vampire, 2026-12-16 remesh. The long curls sit behind the cuffs.
+        "grok"=>new(15.7f,51,4.6f,23.6f,27,4,36.1f,11.6f,9,60,-3,5),
         _=>throw new InvalidDataException()
     };
     static float Ramp(float x,float a,float b){float k=Math.Clamp((x-a)/(b-a),0,1);return k*k*(3-2*k);}
@@ -108,6 +109,15 @@ class BakeCast {
         }
         float center=id switch{"ds"=>-.124f,"gpt"=>-.048f,"glm"=>-.041f,_=>0};
         var xyz=v.Select(a=>Local(a-new V(center,0,0))).ToArray();int count=v.Length;
+        // Celestial maid. The scanned eyelids differ in height by about 1.1 mm.
+        // Taper into the cheeks and avoid moving the bangs or the back of the head.
+        if(id=="kimi")for(int i=0;i<count;i++){
+            var a=xyz[i];
+            float dx=a.X-(a.X>0?.035f:-.045f);
+            float area=Ramp(Abs(dx),.016f,.037f)*Ramp(Abs(a.Y-1.259f),.014f,.036f)
+                       *Ramp(a.Z,.048f,.062f)*Ramp(a.Z,.093f,.081f);
+            xyz[i].Y+=(a.X>0?.00054f:-.00054f)*area;
+        }
         var weights=new float[count,bones.Count];
         for(int i=0;i<count;i++){
             var q=xyz[i];int side=q.X<0?0:1;int arm=arms[side],leg=legs[side];
@@ -123,6 +133,11 @@ class BakeCast {
             if(id=="Claude"||id=="qwen"||id=="grok")radius+=.015f;
             float mask=upper*Ramp(d,radius+.018f,radius-.006f);
             if(y<.67f && !skin[i])mask*=Ramp(x,.215f,.31f);
+            if(id=="grok"){
+                float behind=Ramp(-q.Z,.034f,.077f);
+                float locks=Ramp(x,.18f,.255f)*Ramp(y,.48f,.58f);
+                mask*=1-behind*locks;
+            }
             if(id=="ds" && q.Z<-.036f)mask*=Ramp(q.Z,-.086f,-.036f);
             float fore=Ramp(V.Dot(q-elbow,V.Normalize(hand-shoulder)),-.056f,.056f);
             float palm=Ramp(end,-.036f,.031f)*fore;
@@ -131,6 +146,7 @@ class BakeCast {
             weights[i,arm+2]=mask*palm;
             float body=1-mask;
             float seat=Ramp(y,.635f,.416f)*Ramp(q.Z,-.20f,-.04f);
+            if(id=="grok")seat*=1-Ramp(x,.233f,.296f)*Ramp(-q.Z,.026f,.088f);
             float knee=Ramp(y,bones[leg+1].pos.Y+.095f,bones[leg+1].pos.Y-.095f);
             float foot=Ramp(y,bones[leg+2].pos.Y+.04f,bones[leg+2].pos.Y-.02f);
             weights[i,leg]=body*seat*(1-knee);
@@ -188,7 +204,10 @@ class BakeCast {
         Console.WriteLine($"{id}: {count} vertices, {tri.Length/3} triangles, {width}px, head {mass[head]:F0}, L/R "+string.Join(" ",arms.SelectMany(x=>mass.Skip(x).Take(3)).Select(x=>x.ToString("F0"))));
     }
     static void Main(string[] args){
-        foreach(var id in "ds gpt Claude glm kimi qwen gemini grok".Split(' ')){
+        if(args.Length<2 || args.Length>3)throw new ArgumentException("BakeCast inputDir outputDir [character]");
+        var ids="ds gpt Claude glm kimi qwen gemini grok".Split(' ');
+        if(args.Length==3)ids=new[]{ids.Single(id=>id.Equals(args[2],StringComparison.OrdinalIgnoreCase))};
+        foreach(var id in ids){
             Load(Path.Combine(args[0],id+".glb"));Bake(id,args[1]);
         }
     }

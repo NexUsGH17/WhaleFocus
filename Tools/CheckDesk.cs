@@ -20,9 +20,12 @@ class CheckDesk
             r.ReadInt32();
             int count=r.ReadInt32();
             var mobile=new HashSet<int>();
+            bool claude=Path.GetFileNameWithoutExtension(file)=="claude";
+            int head=-1,brooch=0,chin=0,frill=0;
             for(int i=0;i<count;i++){
                 var name=r.ReadString();r.ReadInt32();
                 bones.Add(name,new V(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()));
+                if(name=="Head")head=i;
                 if(name.EndsWith("Arm")||name.Contains("Hand"))mobile.Add(i);
             }
             // Use the actual crown, ears, horns and hair rather than the head pivot.
@@ -34,14 +37,36 @@ class CheckDesk
                 if(point.Y>1.2f)top.Add(point);
                 bindY[i]=point.Y;
                 r.BaseStream.Position+=20;
-                float sum=0;
+                float sum=0,headMass=0;
                 for(int j=0;j<4;j++){
                     int index=r.ReadByte();float w=r.ReadSingle();
                     if(index>=count || !(w>=0 && w<=1))throw new InvalidDataException("bone");
+                    if(index==head)headMass+=w;
                     if(mobile.Contains(index))share[i]+=w;
                     sum+=w;
                 }
                 if(MathF.Abs(sum-1)>.0001f)throw new InvalidDataException("weights");
+                if(claude && headMass>0){
+                    float x=MathF.Abs(point.X),y=point.Y,z=point.Z;
+                    var (hold,neck)=FocusMotion.ClaudeCollar(x,y,z);
+                    if(!(hold>=0&&hold<=1&&neck>=0&&neck<=1))throw new Exception("collar range");
+                    if(x<.039f&&y>1.10f&&y<1.178f&&z>.05f){
+                        if(hold!=1||neck!=0)throw new Exception("flower or tie turns with head");
+                        brooch++;
+                    }
+                    if(x<.04f&&y>1.206f&&y<1.24f&&z>.084f){
+                        if(hold!=0)throw new Exception("chin pinned to collar");
+                        chin++;
+                    }
+                    if(x<.038f&&y>1.195f&&y<1.205f&&z>.02f&&z<.06f){
+                        if(hold<.99f||neck<=0||neck>.30f)throw new Exception("collar rim");
+                        frill++;
+                    }
+                }
+            }
+            if(claude){
+                if(brooch<100||chin<3||frill<5)throw new Exception("missing collar landmarks");
+                Console.WriteLine($"Claude PASS flower/tie={brooch} frill={frill} chin={chin}");
             }
             if(top.Count<100)throw new InvalidDataException();
             int indices=r.ReadInt32();

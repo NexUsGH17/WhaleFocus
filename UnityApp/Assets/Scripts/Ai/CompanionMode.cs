@@ -290,7 +290,7 @@ namespace WhaleFocus.Ai
             Refresh();
         }
 
-        bool Configured => ai.provider!=null && ai.config!=null && !string.IsNullOrWhiteSpace(ai.config.apiKey);
+        bool Configured => ai.provider!=null && ai.config!=null && !ai.config.IsPlan && !string.IsNullOrWhiteSpace(ai.config.apiKey);
         bool Playing => voice.Busy || wave!=null || (audioOut && audioOut.isPlaying);
         bool Quiet => ProjectAgent.Open || !CanChatHere || !hud.isActiveAndEnabled || FocusQuiet || Snoozing ||
             SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || ai.Busy ||
@@ -500,7 +500,7 @@ namespace WhaleFocus.Ai
             }
             if(!pace.Request(now)){pace.Interrupted();return;}
             requested=true;
-            checkIn=new UnityChatTransport(18);
+            checkIn=new UnityChatTransport(40);
             Refresh();
             StartCoroutine(Ask(checkIn,rest));
         }
@@ -593,8 +593,7 @@ namespace WhaleFocus.Ai
         double BeatDelay(string line)=>pace.Rhythm==3?3.2+Math.Min(4.8,line.Length*.17):8+Math.Min(6,line.Length*.15);
         IEnumerator Ask(UnityChatTransport request,bool rest)
         {
-            var cfg=new ChatConfig {baseUrl=ai.config.baseUrl,apiKey=ai.config.apiKey,model=ai.config.model,
-                maxTokens=pace.Rhythm==3?192:128,temperature=ai.config.temperature,timeoutSeconds=18};
+            var cfg=ai.config.ForCompanion(pace.Rhythm==3?192:128);
             var now=DateTime.Now;
             string plan=Due();
             string moment=now.ToString("MM月dd日 HH:mm")+(now.Hour<6?" 深夜":"");

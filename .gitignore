@@ -46,3 +46,9 @@ docs/preview/
 UnityApp/MemoryCaptures/
 UnityApp/Recordings/
 UnityApp/Builds/
+
+# Never publish per-user credentials, recovery copies or companion notes
+whalefocus.keys.*
+whalefocus.save.*
+whale-thread-*.txt*
+*.dp

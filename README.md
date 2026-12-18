@@ -1,10 +1,18 @@
-# WhaleFocus 0.9.2
+# WhaleFocus 0.9.3
 
 WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
 
-**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.2/WhaleFocus-0.9.2-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.2)
+**[下载 Windows x64 版（ZIP，约 226 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.3/WhaleFocus-0.9.3-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.3)
 
 完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
+
+## 0.9.3 更新
+
+- 在「设置」里选择陪伴角色、对话模型、思考强度和称呼。每个服务单独保存密钥，切换角色编辑多组设置后可以一次保存。
+- 在「Agent」里单独选择项目助手使用的模型和思考强度，改动自动保存。项目助手和聊天共用当前服务的密钥。可选档位随型号变化。
+- 更新 Kimi 和 Grok 的三维模型，调整八位角色的发丝、表情、手势和衣褶，修正 Claude 转头时的领口变形。要让外观跟随当前服务，请点左上角的角色名，选择「跟随聊天服务切换」。
+
+在线功能需要自行填写密钥。Windows 使用当前用户账户加密保存密钥。请勿上传密钥文件、个人存档或聊天记录。中国内地千问 Token Plan 仅用于手动发起的交互式项目任务，普通聊天请使用百炼按量密钥。详见[使用说明](docs/BETA-README.txt)和[阿里云的套餐说明](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)。
 
 ## 桌面音乐
 

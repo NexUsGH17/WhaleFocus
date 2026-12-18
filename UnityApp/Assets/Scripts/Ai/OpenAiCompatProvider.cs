@@ -24,6 +24,11 @@ namespace WhaleFocus.Ai
         public IEnumerator StreamChat(ChatConfig cfg, IList<ChatMessage> messages,
             IChatTransport transport, Action<string> onDelta, Action<string> onError, Action onDone)
         {
+            if (cfg.IsPlan && !cfg.IsAgent)
+            {
+                onError?.Invoke("千问 Token Plan 仅用于交互式 Agent。");
+                yield break;
+            }
             var parser = new SseParser();
             var unity = transport as UnityChatTransport;
             int generation = unity?.Generation ?? 0;
@@ -158,10 +163,36 @@ namespace WhaleFocus.Ai
             }
             if (float.IsNaN(cfg.temperature) || float.IsInfinity(cfg.temperature))
                 throw new ArgumentException("temperature 必须是有限数值");
-            return json.Append("],\"stream\":true,\"max_tokens\":")
-                .Append(cfg.maxTokens.ToString(CultureInfo.InvariantCulture))
-                .Append(",\"temperature\":")
-                .Append(cfg.temperature.ToString("R", CultureInfo.InvariantCulture)).Append('}').ToString();
+            bool gpt5 = cfg.providerId == "openai" && cfg.model.StartsWith("gpt-5");
+            json.Append("],\"stream\":true,")
+                .Append(gpt5 ? "\"max_completion_tokens\":" : "\"max_tokens\":")
+                .Append(cfg.OutputLimit.ToString(CultureInfo.InvariantCulture));
+            if (!gpt5 && cfg.providerId != "kimi" && cfg.providerId != "xai" && cfg.providerId != "glm")
+                json.Append(",\"temperature\":").Append(cfg.temperature.ToString("R", CultureInfo.InvariantCulture));
+            if (!string.IsNullOrEmpty(cfg.effort))
+            {
+                if (cfg.providerId == "qwen")
+                {
+                    json.Append(",\"enable_thinking\":").Append(cfg.effort == "off" ? "false" : "true");
+                    if (cfg.model == "qwen4-max" && cfg.effort != "off")
+                    {
+                        json.Append(",\"reasoning_effort\":");
+                        Quote(json, cfg.effort);
+                    }
+                }
+                else
+                {
+                    if (cfg.providerId == "deepseek")
+                        json.Append(",\"thinking\":{\"type\":\"").Append(cfg.effort == "off" ? "disabled" : "enabled").Append("\"}");
+                    if (cfg.effort != "off" && (gpt5 || cfg.providerId == "xai" || cfg.providerId == "glm" ||
+                        cfg.providerId == "kimi" || cfg.providerId == "deepseek"))
+                    {
+                        json.Append(",\"reasoning_effort\":");
+                        Quote(json, cfg.effort);
+                    }
+                }
+            }
+            return json.Append('}').ToString();
         }
 
         static void Quote(StringBuilder json, string value)

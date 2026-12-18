@@ -22,7 +22,7 @@ namespace WhaleFocus.Ai
             "vendor","__pycache__","AppData","Windows","Program Files","Program Files (x86)","ProgramData"
         };
         static readonly Regex Sensitive=new Regex(@"(?:secret|credential|password|api[_-]?key|token|^keys?\.|^id_rsa|^appsettings|^launchsettings|^auth\.|^config\.local)",RegexOptions.IgnoreCase);
-        static readonly Regex PrivateText=new Regex(@"-----BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9_-]{18,}|gh[pousr]_[A-Za-z0-9_]{20,}|(?:password|api[_-]?key|access[_-]?token|client[_-]?secret)[""']?\s*[:=]\s*[""']?[\w+/.=-]{8,}",RegexOptions.IgnoreCase);
+        static readonly Regex PrivateText=new Regex(@"-----BEGIN [A-Z ]*PRIVATE KEY|(?:sk-|xai-|AQ\.|AIza)[A-Za-z0-9_.-]{18,}|[0-9a-f]{32}\.[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|(?:password|api[_-]?key|access[_-]?token|client[_-]?secret)[""']?\s*[:=]\s*[""']?[\w+/.=-]{8,}",RegexOptions.IgnoreCase);
         static readonly Regex Device=new Regex(@"^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)",RegexOptions.IgnoreCase);
         public string Root {get;}
         readonly Dictionary<string,string> read=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);

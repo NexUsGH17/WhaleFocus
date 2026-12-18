@@ -18,7 +18,7 @@ namespace WhaleFocus.Ai
         }
         [Serializable] class Candidate { public Content content = null; }
         [Serializable] class Content { public Part[] parts = null; }
-        [Serializable] class Part { public string text = null; }
+        [Serializable] class Part { public string text = null; public bool thought = false; }
         [Serializable] class Feedback { public string blockReason = null; }
 
         public IEnumerator StreamChat(ChatConfig cfg, IList<ChatMessage> messages,
@@ -69,7 +69,7 @@ namespace WhaleFocus.Ai
                     foreach (var part in parts)
                     {
                         if (!Active()) break;
-                        if (!string.IsNullOrEmpty(part?.text)) onDelta?.Invoke(part.text);
+                        if (part != null && !part.thought && !string.IsNullOrEmpty(part.text)) onDelta?.Invoke(part.text);
                     }
                 }
             }
@@ -164,10 +164,17 @@ namespace WhaleFocus.Ai
             }
             if (float.IsNaN(cfg.temperature) || float.IsInfinity(cfg.temperature))
                 throw new ArgumentException("temperature 必须是有限数值");
-            return json.Append(",\"generationConfig\":{\"maxOutputTokens\":")
-                .Append(cfg.maxTokens.ToString(CultureInfo.InvariantCulture))
+            json.Append(",\"generationConfig\":{\"maxOutputTokens\":")
+                .Append(cfg.OutputLimit.ToString(CultureInfo.InvariantCulture))
                 .Append(",\"temperature\":")
-                .Append(cfg.temperature.ToString("R", CultureInfo.InvariantCulture)).Append("}}").ToString();
+                .Append(cfg.temperature.ToString("R", CultureInfo.InvariantCulture));
+            if (!string.IsNullOrEmpty(cfg.effort))
+            {
+                json.Append(",\"thinkingConfig\":{\"thinkingLevel\":");
+                Quote(json, cfg.effort.ToUpperInvariant());
+                json.Append('}');
+            }
+            return json.Append("}}").ToString();
         }
 
         static void Quote(StringBuilder json, string value)

@@ -7,24 +7,23 @@ namespace WhaleFocus
     // Face coordinates are measured in a common orthographic projection of the bind pose.
     internal sealed class CastFace
     {
-        readonly float closure;
-        readonly bool openMouth, whale;
+        readonly bool openMouth, whale, celestial;
         readonly float lx,ly,rx,ry,mx,my,half,tall,depth;
         public CastFace(string id)
         {
             whale=id=="deepseek";
+            celestial=id=="kimi";
             openMouth=whale||id=="xai";
-            closure=openMouth?.968f:.942f;
             float[] p;
             switch(id){
                 case "deepseek": p=new float[]{102,225,198,225,150,294,32,18,113};break;
                 case "openai": p=new float[]{106,232,190,231,146,273,29,15,85};break;
                 case "claude": p=new float[]{102,179,191,178,148,237,27,15,91};break;
                 case "glm": p=new float[]{95,207,190,206,144,269,28,16,78};break;
-                case "kimi": p=new float[]{104,215,204,205,156,272,27,16,101};break;
+                case "kimi": p=new float[]{111,210,201,210,157,266,28,18,76};break;
                 case "qwen": p=new float[]{104,202,194,200,150,256,26,16,97};break;
                 case "gemini": p=new float[]{106,228,211,226,156,288,32,20,101};break;
-                case "xai": p=new float[]{97,279,198,275,151,338,31,17,77};break;
+                case "xai": p=new float[]{99,276.5f,194,276.5f,150,338,30,17,77};break;
                 default:throw new ArgumentException("Unknown cast member");
             }
             lx=p[0];ly=p[1];rx=p[2];ry=p[3];mx=p[4];my=p[5];half=p[6];tall=p[7];depth=p[8];
@@ -38,6 +37,21 @@ namespace WhaleFocus
         static float Fade(float x,float a,float b){
             float t=Max(0,Min(1,(x-a)/(b-a)));return 1-t*t*(3-2*t);
         }
+        internal float FaceWeight(Sample v) =>
+            Fade(Abs(v.x-(lx+rx)*.5f),66,103)*Fade(Abs(v.z-depth),13,43)
+            *Fade(Min(ly,ry)-v.y,20,65)*Fade(v.y-my,23,52);
+
+        // The original cheek has triangles spanning nearly the entire eye.
+        // Apply the correction to the refined mesh, before generating lids,
+        // gaze or highlights. Avoid moving the bridge of the nose and bangs.
+        internal float EyeLevel(Sample v)
+        {
+            bool left=v.x<(lx+rx)*.5f;
+            float region=Fade(Abs(v.x-(left?lx:rx)),24,43)*Fade(Abs(v.y-ly),22,50)
+                *Fade(Abs(v.z-depth),17,28);
+            return (left?.00230f:-.00230f)*region;
+        }
+
         public void Evaluate(Sample v,out float blink,out float smile,out float glance)
         {
             bool left=v.x<(lx+rx)*.5f;
@@ -45,10 +59,27 @@ namespace WhaleFocus
             float y=v.y-(left?ly:ry);
             float skin=Fade(Abs(v.z-depth),16,30);
             float horizontal=Fade(Abs(x),.76f,1.24f);
-            float lash=tall*(.36f-.27f*x*x);
-            float d=Max(-tall-1,Min(tall+1,y));
-            // Compress toward a curved lash line, extending the surrounding skin over the iris.
-            blink=(d*closure-lash)*skin*horizontal*Fade(Abs(y),tall+1,tall+26)/1120;
+            // Retain a strip of the painted upper lash. Let both lids meet
+            // below the centre of the pupil, with less travel at the corners.
+            float arch=x*x;
+            float brow=tall*(-.99f+.48f*arch);
+            float seam=brow+tall*.32f;
+            float closed=tall*(.33f-.40f*arch);
+            float lid=closed+(y-seam)*(y<seam?.49f:.013f);
+            blink=(y-lid)*skin*horizontal*Fade(brow-y,2,12)*Fade(y,tall+1,tall+18)/1120;
+            if(celestial){
+                // The new Kimi has an asymmetric lash arc. Keep the dark upper
+                // rim visible through the blink and leave the fringe in place.
+                float u=x*half*(left?1:-1);
+                float curve=(u+6)*(u+6);
+                float top=Min(-5,(left?-16.7f:-17.4f)+.019f*curve);
+                float rim=top+6;
+                float line=6.5f-.012f*curve;
+                float target=line+(y-rim)*(y<rim?.46f:.019f);
+                float mask=Fade(u,13,25)*Fade(-u,22,38)
+                          *Fade(top-y,1,11)*Fade(y,17,33);
+                blink=(y-target)*mask*skin/1120;
+            }
             glance=skin*Fade(Abs(x),.36f,.94f)*Fade(Abs(y),5,tall)*.00225f;
             float lip=Abs(v.x-mx);
             smile=Fade(Abs(v.z-depth-9),15,32)*Fade(lip,15,32)*Fade(Abs(v.y-my),5,19)
@@ -117,8 +148,6 @@ namespace WhaleFocus
         public int[] Refine(int[] triangles,Func<int,Sample> point,Func<int,int,int> add)
         {
             for(int pass=0;pass<4;pass++){
-                var cache=new Dictionary<long,int>();
-                var result=new List<int>(triangles.Length+6000);
                 int Mid(int i,int j){
                     var a=point(i);var b=point(j);
                     float x=(a.x+b.x)*.5f,y=(a.y+b.y)*.5f;
@@ -128,34 +157,47 @@ namespace WhaleFocus
                     bool jaw=whale&&Abs(x-150)<55&&y>298&&y<342&&
                         (a.z+b.z)*.5f>68&&(a.z+b.z)*.5f<121;
                     if(!jaw&&Abs((a.z+b.z)*.5f-depth)>32)return -1;
-                    if(!lip&&!jaw&&(pass>=2||Abs(x-(left?lx:rx))>half+14||Abs(y-(left?ly:ry))>tall+27))return -1;
+                    if(!lip&&!jaw&&(pass>=3||Abs(x-(left?lx:rx))>half+14||Abs(y-(left?ly:ry))>tall+27))return -1;
                     float dx=a.x-b.x,dy=a.y-b.y;
                     float dz=jaw?a.z-b.z:0;
-                    if(dx*dx+dy*dy+dz*dz<(lip?(openMouth?10:4):27))return -1;
-                    long key=((long)Min(i,j)<<32)|(uint)Max(i,j);
-                    if(!cache.TryGetValue(key,out int k))cache[key]=k=add(i,j);
-                    return k;
+                    if(dx*dx+dy*dy+dz*dz<(lip?(openMouth?10:4):jaw?27:9))return -1;
+                    return add(i,j);
                 }
-                void Tri(int a,int b,int c){result.Add(a);result.Add(b);result.Add(c);}
-                void Two(int a,int b,int c,int ab,int bc){
-                    Tri(ab,b,bc);Tri(a,ab,bc);Tri(a,bc,c);
-                }
-                for(int i=0;i<triangles.Length;i+=3){
-                    int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
-                    int u=Mid(a,b),v=Mid(b,c),w=Mid(c,a);
-                    if(u>=0&&v>=0&&w>=0){Tri(a,u,w);Tri(u,b,v);Tri(v,c,w);Tri(u,v,w);}
-                    else if(u>=0&&v>=0)Two(a,b,c,u,v);
-                    else if(v>=0&&w>=0)Two(b,c,a,v,w);
-                    else if(w>=0&&u>=0)Two(c,a,b,w,u);
-                    else if(u>=0){Tri(a,u,c);Tri(u,b,c);}
-                    else if(v>=0){Tri(b,v,a);Tri(v,c,a);}
-                    else if(w>=0){Tri(c,w,b);Tri(w,a,b);}
-                    else Tri(a,b,c);
-                }
-                triangles=result.ToArray();
-                if(cache.Count==0)break;
+                var refined=SplitEdges(triangles,Mid);
+                if(refined==triangles)break;
+                triangles=refined;
             }
             return triangles;
+        }
+        // Share each edge vertex and split its incident triangles together.
+        internal static int[] SplitEdges(int[] triangles,Func<int,int,int> split)
+        {
+            var cache=new Dictionary<(int,int),int>();
+            var result=new List<int>(triangles.Length+6000);
+            int Mid(int i,int j){
+                var key=i<j?(i,j):(j,i);
+                if(cache.TryGetValue(key,out int k))return k;
+                k=split(i,j);
+                if(k>=0)cache.Add(key,k);
+                return k;
+            }
+            void Tri(int a,int b,int c){result.Add(a);result.Add(b);result.Add(c);}
+            void Two(int a,int b,int c,int ab,int bc){
+                Tri(ab,b,bc);Tri(a,ab,bc);Tri(a,bc,c);
+            }
+            for(int i=0;i<triangles.Length;i+=3){
+                int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                int u=Mid(a,b),v=Mid(b,c),w=Mid(c,a);
+                if(u>=0&&v>=0&&w>=0){Tri(a,u,w);Tri(u,b,v);Tri(v,c,w);Tri(u,v,w);}
+                else if(u>=0&&v>=0)Two(a,b,c,u,v);
+                else if(v>=0&&w>=0)Two(b,c,a,v,w);
+                else if(w>=0&&u>=0)Two(c,a,b,w,u);
+                else if(u>=0){Tri(a,u,c);Tri(u,b,c);}
+                else if(v>=0){Tri(b,v,a);Tri(v,c,a);}
+                else if(w>=0){Tri(c,w,b);Tri(w,a,b);}
+                else Tri(a,b,c);
+            }
+            return cache.Count==0?triangles:result.ToArray();
         }
     }
 }

@@ -17,7 +17,7 @@ namespace WhaleFocus
         public bool station;
         public Vector3 stationLeft, stationRight;
         public float writingPhase;
-        float typingTime, contactAge;
+        float contactAge;
         CompanionMotion motion;
         static readonly string[] Sides={"Left","Right"};
         Transform mug,mouse;
@@ -91,10 +91,8 @@ namespace WhaleFocus
             // Pause the phrase when the hand leaves the keys.
             ResetDesk();
             if(hands)hands.input=default;
-            bool planted=Application.isPlaying && app && app.ArmBlend>=.9999f && !Ai.ProjectAgent.Reading;
+            bool planted=Application.isPlaying && app && app.ArmBlend>=.9999f;
             contactAge=Mathf.MoveTowards(contactAge,planted?.18f:0f,Mathf.Min(Time.unscaledDeltaTime,.05f)*(planted?1f:2.5f));
-            if(planted && contactAge>.085f)
-                typingTime = Mathf.Repeat(typingTime + Mathf.Min(Time.deltaTime, 0.08f), 10.2f);
             Apply();
             if (LogPlayer && Time.unscaledTime >= nextLog) { nextLog = Time.unscaledTime + 2f; LogPose(); }
         }
@@ -241,7 +239,9 @@ namespace WhaleFocus
             // Change rows between short runs of keystrokes. The wrist floats
             // slightly during the reach and settles before the next press.
             float weight = Application.isPlaying ? Mathf.SmoothStep(0, 1, (progress - 0.94f) / 0.06f) : 0f;
-            float t = Mathf.Repeat(typingTime + writingPhase, 10.2f);
+            var phrase=motion?motion.Phrase:null;
+            float t=phrase?.Time??0;
+            float active=phrase?.Activity??0;
             float row = Move(t, 1.60f, 2.04f) - Move(t, 3.48f, 4.16f);
             float side = Move(t, 3.59f, 4.18f) - Move(t, 5.83f, 6.44f);
             float lift = 4f * (row * (1f - row) + side * (1f - side));
@@ -254,10 +254,13 @@ namespace WhaleFocus
             float drag = Move(t, 8.70f, 9.07f) - Move(t, 9.65f, 10.14f);
             float click = Move(t, 9.21f, 9.29f) - Move(t, 9.34f, 9.46f);
             float contact = weight * FocusMotion.Ease(contactAge, .085f, .18f);
+            click*=active;
             var travel=contact*drag*(.016f*across+.006f*fwd);
             if(mouse)mouse.position=homeMouse+travel;
             rightWrist+=travel-contact*.0015f*click*Vector3.up;
-            float keys=contact*(Move(t,.6f,1.38f)-Move(t,7.48f,8.32f));
+            // Keep the right wrist on its current side until both hands clear
+            // the edge. Losing contact must never route it back via the mouse.
+            float keys=(phrase?.Keys??0)*Move(progress,.46f,.88f);
             var rightKey=kb-across*.085f-fwd*.020f;
             rightKey.y=KeyTop+KeyWristUp;
             rightWrist=Vector3.Lerp(rightWrist,rightKey-fwd*.085f,keys)
@@ -282,8 +285,8 @@ namespace WhaleFocus
 
             if(hands)hands.input=new CastHands.InputPose{
                 desk=Move(progress,.16f,.86f),contact=contact,keys=keys,click=click,
-                leftPress=new Vector3(Press(t,LeftIndex),Press(t,LeftMiddle),Press(t,LeftRing)),
-                rightPress=new Vector3(Press(t,RightIndex),Press(t,RightMiddle),Press(t,RightRing))*keys
+                leftPress=new Vector3(Press(t,LeftIndex),Press(t,LeftMiddle),Press(t,LeftRing))*active,
+                rightPress=new Vector3(Press(t,RightIndex),Press(t,RightMiddle),Press(t,RightRing))*keys*active
             };
         }
 
@@ -340,15 +343,27 @@ namespace WhaleFocus
             }else if(mug && pose.grasp>0){
                 float lift=pose.lift;
                 var lip=head.TransformPoint(model.LipOffset);
-                var rim=lip+head.forward*.05f-Vector3.up*.008f;
-                var target=rim-Vector3.up*.084f;
-                var at=Vector3.Lerp(homeCup,target,lift)+Vector3.up*(.18f*lift*(1-lift));
-                // Turn the handle toward the outside of the wrist, leaving the elbow room to fold.
+                // Keep the near edge of the actual porcelain profile at the lips.
+                // The cup and its handle share a pivot, scaled in FitDesktop.
+                var forward=Vector3.ProjectOnPlane(head.forward,Vector3.up).normalized;
+                float sip=FocusMotion.Ease(lift,.69f,1f);
+                float angle=12f*sip;
                 float turn=model.Id=="xai"?44f:model.Id=="deepseek"?37f:31f;
-                turn+=19f*(1-lift);
-                var tilt=Quaternion.AngleAxis(10*lift,Vector3.Cross(Vector3.up,-front))*Quaternion.Euler(0,turn*lift,0);
-                mug.SetPositionAndRotation(at,tilt);
-                Raise("Left",pose.grasp,at+tilt*new Vector3(.135f,.041f,-.025f),left,front,1);
+                var tip=Quaternion.AngleAxis(angle,Vector3.Cross(Vector3.up,-forward));
+                var orientation=tip*Quaternion.Euler(0,turn*lift+15f*lift*(1-lift),0);
+                var edge=tip*(Vector3.up*.1014f-forward*.042f)*mug.lossyScale.y;
+                var target=lip+forward*.002f-edge;
+                var at=Vector3.Lerp(homeCup,target,lift)+Vector3.up*(.166f*lift*(1-lift))
+                    +front*(.092f*lift*(1-lift));
+                mug.SetPositionAndRotation(at,orientation);
+
+                // Roll the grip around the handle as the elbow bends. The palm
+                // heel drops below the knuckles while the fingers stay on the loop.
+                float curl=44f*FocusMotion.Ease(lift,.07f,.92f);
+                var pivot=Quaternion.AngleAxis(-curl,Vector3.forward);
+                var handle=new Vector3(.067f,.050f,-.020f);
+                var heel=handle+pivot*new Vector3(GripSpan,-.005f,0);
+                Raise("Left",pose.grasp,at+orientation*heel,left,front,1,pivot);
             }
         }
 
@@ -394,7 +409,33 @@ namespace WhaleFocus
             Rotate(wrist,pose*offset);
         }
 
-        void Raise(string side,float k,Vector3 goal,Vector3 outward,Vector3 front,float grip)
+        // Solve to the knuckles first. Rotating a constrained wrist in place
+        // would pull the fingers off the handle as the mug nears the face.
+        const float GripSpan=.068f;
+        static void FitGrip(Vector3 shoulder,float upper,float fore,ref Vector3 wrist,
+            ref Vector3 pole,ref Quaternion palm)
+        {
+            const float flex=21f*Mathf.Deg2Rad;
+            var finger=palm*Vector3.forward;
+            var anchor=wrist+finger*GripSpan;
+            var delta=anchor-shoulder;
+            var bend=Vector3.ProjectOnPlane(-finger,delta);
+            if(delta.sqrMagnitude<1e-6f||bend.sqrMagnitude<1e-6f)return;
+
+            // The forearm and hand form a triangle at the allowed wrist angle.
+            float span=Mathf.Sqrt(fore*fore+GripSpan*GripSpan+2*fore*GripSpan*Mathf.Cos(flex));
+            float along=(upper*upper-span*span+delta.sqrMagnitude)/(2*delta.magnitude);
+            float height=Mathf.Sqrt(Mathf.Max(0,upper*upper-along*along));
+            var elbow=shoulder+delta.normalized*along+bend.normalized*height;
+            var line=(anchor-elbow).normalized;
+            float cone=Mathf.Asin(fore*Mathf.Sin(flex)/span);
+            var fitted=Vector3.RotateTowards(line,finger,cone,0);
+            wrist=anchor-fitted*GripSpan;
+            pole=wrist-fitted*fore;
+            palm=Quaternion.FromToRotation(finger,fitted)*palm;
+        }
+
+        void Raise(string side,float k,Vector3 goal,Vector3 outward,Vector3 front,float grip,Quaternion gripPivot=default)
         {
             var arm=Bone(side+"Arm");var elbow=Bone(side+"ForeArm");var hand=Bone(side+"Hand");
             if(!arm||!elbow||!hand)return;
@@ -405,12 +446,10 @@ namespace WhaleFocus
             if(grip>0){
                 // The forearm tracks the handle as it turns up towards the lips.
                 // Put the elbow near the extension of the metacarpals.
-                var straight=goal-mug.rotation*(Vector3.left+Vector3.forward*.04f)*.16f;
-                guide=Vector3.Lerp(guide,straight,.86f);
-                // The elbow stays below the cup while the wrist keeps the handle.
-                var nearBody=arm.position+outward*.094f+front*.065f-Vector3.up*.29f;
-                guide=Vector3.Lerp(guide,nearBody,.69f*motion.Rest.lift);
-                guide+=Vector3.down*(.056f*motion.Rest.lift);
+                var extension=mug.rotation*gripPivot*Vector3.left;
+                var straight=goal-extension*Vector3.Distance(elbow.position,hand.position);
+                guide=Vector3.Lerp(guide,straight,.92f);
+                guide+=Vector3.down*(.019f*motion.Rest.lift);
             }
             var pole=Vector3.Lerp(elbow.position,guide,Mathf.SmoothStep(0,1,k));
             var clav=Bone(side+"Shoulder");
@@ -420,6 +459,21 @@ namespace WhaleFocus
                 toward+=Vector3.up*(.024f*motion.Rest.lift*k);
                 Aim(clav,axis,toward);
             }
+            Quaternion gripFrame=Quaternion.identity;
+            if(grip>0){
+                gripFrame=mug.rotation*gripPivot*Quaternion.LookRotation(Vector3.left,Vector3.back);
+                if(k>.90f){
+                    var settled=goal;
+                    var guidePoint=pole;
+                    var fitted=gripFrame;
+                    FitGrip(arm.position,Vector3.Distance(arm.position,elbow.position),
+                        Vector3.Distance(elbow.position,hand.position),ref settled,ref guidePoint,ref fitted);
+                    float contact=Move(k,.90f,1);
+                    reach=Vector3.Lerp(reach,settled,contact);
+                    pole=Vector3.Lerp(pole,guidePoint,contact);
+                    gripFrame=Quaternion.Slerp(gripFrame,fitted,contact);
+                }
+            }
             ReachArm(side,reach,pole,outward,false);
             var middle=Bone(side+"HandMiddle1");
             if(!middle)return;
@@ -427,9 +481,18 @@ namespace WhaleFocus
             if(grip>0){
                 var normal=PalmBack(side,along.normalized,Bone(side+"HandIndex1").position-Bone(side+"HandPinky1").position);
                 var offset=Quaternion.Inverse(Quaternion.LookRotation(along,normal))*hand.rotation;
-                var gripFrame=mug.rotation*Quaternion.LookRotation(Vector3.left+Vector3.forward*.04f,Vector3.back);
-                Rotate(hand,Quaternion.Slerp(initial,gripFrame*offset,Move(k,.06f,.97f)));
-                if(k<.96f)EaseWrist(elbow,hand,middle,31f+Move(k,.75f,.96f)*20);
+                var desiredPalm=Quaternion.Slerp(initial,gripFrame*offset,Move(k,.06f,.97f));
+                // Share pronation with the sleeve instead of corkscrewing the hand.
+                var axis=(hand.position-elbow.position).normalized;
+                // The cast wrists have identity bind rotation. Extract the twist
+                // relative to the forearm, including the roll from the lap pose.
+                var diff=desiredPalm*Quaternion.Inverse(elbow.rotation);
+                float axial=Vector3.Dot(axis,new Vector3(diff.x,diff.y,diff.z));
+                float roll=Mathf.DeltaAngle(0,2*Mathf.Atan2(axial,diff.w)*Mathf.Rad2Deg);
+                float share=Mathf.Clamp(roll,-96f,96f)*Move(k,.03f,.92f);
+                Rotate(elbow,Quaternion.AngleAxis(share,axis)*elbow.rotation);
+                Rotate(hand,desiredPalm);
+                EaseWrist(elbow,hand,middle,Mathf.Lerp(30f,28f,k));
                 return;
             }
             var desired=Vector3.up+front*.11f-outward*.27f;
@@ -522,7 +585,9 @@ namespace WhaleFocus
         // Constrain the actual direction to the knuckles, independent of bind-pose roll.
         void EaseWrist(Transform fore,Transform hand,Transform middle,float degrees)
         {
-            var dir=(middle.position-hand.position).normalized;
+            var palm=hands && hands.LeftPalm && hand==hands.LeftPalm.parent?hands.LeftPalm:
+                hands && hands.RightPalm && hand==hands.RightPalm.parent?hands.RightPalm:null;
+            var dir=palm?palm.forward:(middle.position-hand.position).normalized;
             var axis=(hand.position-fore.position).normalized;
             if(dir.sqrMagnitude<.5f||axis.sqrMagnitude<.5f)return;
             var soft=Vector3.RotateTowards(axis,dir,degrees*Mathf.Deg2Rad,0);
@@ -821,9 +886,11 @@ namespace WhaleFocus
                 float relax = 1f - work;
                 float rock = 5f * motion.Gesture.lean -3.5f * relax + 0.65f * motion.Breath
                            + work * (1.2f - 1.75f * motion.Reading);
+                rock+=5.4f*app.Gather-4.5f*motion.Lounge-2.05f*Move(work,.48f,1f)*motion.Phrase.Rest;
                 var pause=motion.Rest;
                 rock+=relax*(16f*pause.grasp-12f*pause.lift-6f*pause.stretch-4.5f*pause.recline+2f*pause.fidget);
                 float lean = (1.3f + 1.6f * motion.Shift + .34f * motion.Beat.Roll) * relax + 0.42f * work * motion.Shift;
+                lean+=2.9f*motion.Lounge;
                 var waist = Bone("Spine1");
                 if (waist)
                 {
@@ -870,10 +937,8 @@ namespace WhaleFocus
                     :arm.position+outward*.060f-forward*.115f-Vector3.up*.24f;
                 ReachArm(side,goal,pole,outward,false);
                 OrientHand(side,fore,hand,forward-outward*(lap.inward+settle.turn),lap.pitch,82f,settle.roll+(motion.Actor=="deepseek"?(side=="Left"?44f:-44f):0));
-                if(motion.Actor=="deepseek"){
-                    var mid=Bone(side+"HandMiddle1");
-                    if(mid)EaseWrist(fore,hand,mid,side=="Left"?32f:34f);
-                }
+                var mid=Bone(side+"HandMiddle1");
+                if(mid)EaseWrist(fore,hand,mid,motion.Actor=="deepseek"?30f:26f);
                 return;
             }
 

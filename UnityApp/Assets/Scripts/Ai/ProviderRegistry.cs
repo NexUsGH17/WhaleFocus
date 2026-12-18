@@ -11,7 +11,7 @@ namespace WhaleFocus.Ai
                 new ProviderConfig
                 {
                     id = "deepseek", protocol = Protocol.OpenAiCompat,
-                    baseUrl = "https://api.deepseek.com", model = "deepseek-chat",
+                    baseUrl = "https://api.deepseek.com", model = "deepseek-flash", memoryModel = "deepseek-chat",
                     displayName = "鲸鱼娘", personaId = "deepseek"
                 },
                 new ProviderConfig
@@ -23,19 +23,19 @@ namespace WhaleFocus.Ai
                 new ProviderConfig
                 {
                     id = "kimi", protocol = Protocol.OpenAiCompat,
-                    baseUrl = "https://api.moonshot.cn/v1", model = "kimi-k2.7",
+                    baseUrl = "https://api.moonshot.cn/v1", model = "kimi-k3", memoryModel = "kimi-k2.7",
                     displayName = "Kimi", personaId = "kimi"
                 },
                 new ProviderConfig
                 {
                     id = "qwen", protocol = Protocol.OpenAiCompat,
-                    baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1", model = "qwen3.6-plus",
+                    baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1", model = "qwen3.7-plus", memoryModel = "qwen3.6-plus",
                     displayName = "千问", personaId = "qwen"
                 },
                 new ProviderConfig
                 {
                     id = "glm", protocol = Protocol.OpenAiCompat,
-                    baseUrl = "https://open.bigmodel.cn/api/paas/v4", model = "glm-5.4",
+                    baseUrl = "https://open.bigmodel.cn/api/paas/v4", model = "glm-5.3-flash", memoryModel = "glm-5.4",
                     displayName = "智谱", personaId = "glm"
                 },
                 new ProviderConfig
@@ -53,7 +53,7 @@ namespace WhaleFocus.Ai
                 new ProviderConfig
                 {
                     id = "gemini", protocol = Protocol.Gemini,
-                    baseUrl = "https://generativelanguage.googleapis.com/v1beta", model = "gemini-4-neon",
+                    baseUrl = "https://generativelanguage.googleapis.com/v1beta", model = "gemini-3.1-flash-lite", memoryModel = "gemini-4-neon",
                     displayName = "Gemini", personaId = "gemini"
                 }
             }.AsReadOnly();

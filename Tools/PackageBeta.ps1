@@ -9,7 +9,7 @@ $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 if(!$BuildDir){$BuildDir=Join-Path $repo 'Build'}
 $BuildDir=(Resolve-Path -LiteralPath $BuildDir).Path
-$prefix='WhaleFocus-0.9.2'
+$prefix='WhaleFocus-0.9.3'
 $name="$prefix-Windows-x64.zip"
 $job=New-Item -ItemType Directory -Path (Join-Path $WorkDirectory ('distribution-'+[guid]::NewGuid().ToString('N')))
 $stage=(New-Item -ItemType Directory -Path (Join-Path $job.FullName $prefix)).FullName
@@ -60,9 +60,9 @@ if($record -ge 0){
 if([Text.Encoding]::ASCII.GetString($bytes) -match '(?i)[A-Z]:[\\/]Users[\\/]'){throw 'Local profile path in game assembly'}
 $files=@(Get-ChildItem -LiteralPath $stage -Recurse -File -Force |Sort-Object FullName)
 # Match both UTF-8/ASCII and UTF-16 strings. Never print a hit or a secret.
-$pattern='(?:sk-[a-zA-Z0-9_-]{24,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----)'
+$pattern='(?:(?:sk-|xai-|AQ\.)[a-zA-Z0-9_.-]{24,}|[a-fA-F0-9]{32}\.[a-zA-Z0-9_-]{16,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----)'
 $secret=[regex]$pattern
-$wide=[regex]'s\x00k\x00-\x00(?:[a-zA-Z0-9_-]\x00){24,}|A\x00I\x00z\x00a\x00(?:[0-9A-Za-z_-]\x00){35}'
+$wide=[regex]'(?:s\x00k\x00-\x00|x\x00a\x00i\x00-\x00|A\x00Q\x00\.\x00)(?:[a-zA-Z0-9_.-]\x00){24,}|(?:[a-fA-F0-9]\x00){32}\.\x00(?:[A-Za-z0-9_-]\x00){16,}|A\x00I\x00z\x00a\x00(?:[0-9A-Za-z_-]\x00){35}'
 $lines=@(foreach($f in $files){
     $rel=$f.FullName.Substring($stage.Length+1).Replace('\','/')
     if($rel -match '(^|/)(\.git|\.env|\.vs|Logs|Temp|Library|\.DS_Store|WhaleFocus\.(keys|save)|MonoDebugger|PlayerConnection)|\.(pdb|mdb|log|dmp|bak|tmp|meta|user|csproj|pem|pfx|sln)$'){throw "Disallowed file $rel"}

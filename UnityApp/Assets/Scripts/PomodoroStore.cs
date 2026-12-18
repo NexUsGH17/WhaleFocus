@@ -8,7 +8,7 @@ namespace WhaleFocus
 {
     /// <summary>
     /// 存档里只放「用户的东西」：番茄数、专注时长、时长设置。
-    /// 她的记忆（对话、称呼、关系）不在这里，换 provider 时不继承。
+    /// 称呼是用户主动设置的共用偏好。角色的对话和关系仍然独立。
     /// </summary>
     [Serializable]
     public class SaveData
@@ -32,6 +32,8 @@ namespace WhaleFocus
 
         // 设置面板选中的陪伴模型（只记 id，不记对话）
         public string providerId = "deepseek";
+        public List<Ai.ModelChoice> models = new List<Ai.ModelChoice>();
+        public string preferredName = Ai.UserAddress.Default;
 
         // 今日待办（最多 4 条，TodoPanel 管）；勾选完成不联动番茄数
         public List<TodoItem> todos = new List<TodoItem>();
@@ -89,6 +91,8 @@ namespace WhaleFocus
                 if(d.roundsBeforeLongBreak<1)d.roundsBeforeLongBreak=4;
                 if(d.dailyGoal<1||d.dailyGoal>32)d.dailyGoal=8;
                 if(string.IsNullOrEmpty(d.providerId))d.providerId="deepseek";
+                d.preferredName=Ai.UserAddress.Normalize(d.preferredName);
+            if (d.models == null) d.models = new List<Ai.ModelChoice>();
                 return d;
             }catch(Exception e){
                 Debug.LogWarning("[WhaleFocus] 存档不可读 "+e.GetType().Name);

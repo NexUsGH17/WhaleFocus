@@ -9,7 +9,7 @@ namespace UnityEngine {
 namespace WhaleFocus.Ai {
     public class SpeechPace { public void Reset(){} }
     static class PersonaTable { public static string Find(string id)=>id; }
-    static class Initiative { public static string PersonaPrompt(string s)=>s; }
+    static class Initiative { public static string PersonaPrompt(string s,string name)=>s+UserAddress.Instruction(name); }
     public class ChatPanel {
         public event Action<string> OnSend;
         public event Action OnRetry;
@@ -29,8 +29,10 @@ namespace WhaleFocus.Ai {
     }
     class OpenAiCompatProvider:IChatProvider {
         public string Id=>"stub";
+        public string LastSystem;
         public IEnumerator StreamChat(ChatConfig c,IList<ChatMessage> msgs,IChatTransport t,
             Action<string> delta,Action<string> error,Action done){
+            LastSystem=msgs[0].text;
             yield return null;
             delta("late");done();
         }
@@ -51,7 +53,10 @@ namespace WhaleFocus.Ai {
             int turns=0;ai.CompletedUserTurn+=_=>turns++;
             ai.LocalControl=s=>s=="/quiet";
             ai.Send("/quiet");Check(live==null);
+            Check(ai.session.SystemPrompt.Contains("「用户」"));
             ai.Send("first");var old=live;
+            ai.SetPreferredName("青柚");
+            Check(ai.Busy&&transport.cancelled==0&&ai.session.History.Count==1);
             panel.InputText="draft";
             Check(panel.Intercept("draft") && panel.InputText=="draft");
             pc.id="second";ai.ApplyProvider(pc,"dummy");ai.Send("second");
@@ -66,7 +71,10 @@ namespace WhaleFocus.Ai {
             Check(!ai.Busy && turns==1 && panel.log=="late");
             ai.Send("third");Check(panel.Intercept("/stop"));Finish(live);
             Check(turns==1 && transport.cancelled==2 && !ai.Busy && panel.log=="lateerror");
+            ai.SetPreferredName("阿川");
             ai.Retry();Finish(live);
+            var prompt=((OpenAiCompatProvider)ai.provider).LastSystem;
+            Check(prompt.Contains("「阿川」")&&!prompt.Contains("青柚"));
             Check(turns==2 && ai.session.History.Count==4);
             Console.WriteLine("Chat PASS local, draft, switch, cancel, late callbacks, retry");
         }

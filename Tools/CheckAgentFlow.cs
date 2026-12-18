@@ -28,7 +28,7 @@ namespace UnityEngine.UI{
  public class ScrollRect{public float verticalNormalizedPosition; public Transform viewport=new Transform();}
 }
 namespace WhaleFocus.Ai{
- public class AiService:UnityEngine.MonoBehaviour{public IChatProvider provider;public ChatConfig config=new ChatConfig{apiKey="dummy"};}
+ public class AiService:UnityEngine.MonoBehaviour{public string PreferredName="小麦";public IChatProvider provider;public ChatConfig config=new ChatConfig{apiKey="dummy"};}
  public class UnityChatTransport:IChatTransport{
   public UnityChatTransport(int i){}
   public void Cancel(){}
@@ -40,6 +40,8 @@ namespace WhaleFocus.Ai{
   public Queue<string> commands=new Queue<string>();
   public IEnumerator StreamChat(ChatConfig cfg,IList<ChatMessage> messages,IChatTransport t,Action<string> delta,Action<string> error,Action done){
    count++;goal=messages[1].text;
+   if(messages[0].role!=Role.System || !messages[0].text.Contains("称呼用户为「小麦」"))
+       throw new Exception("agent address");
    if(messages.Count>8)throw new Exception("long context");
    string result=commands.Dequeue();delta(result.Substring(0,3));delta(result.Substring(3));done();yield break;
   }

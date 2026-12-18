@@ -68,7 +68,13 @@ class CheckInitiative
             foreach(var s in new[]{"LOOK","NOD"})Check(Initiative.Decode(s,out _)==s);
             Check(Initiative.Decode(" SAY|休息一下。 ",out var line)=="SAY" && line=="休息一下。");
             Check(Initiative.Decode("FOLLOW|模型做好了吗？",out _)=="FOLLOW");
-            foreach(var p in PersonaTable.All)Check(Initiative.PersonaPrompt(p).Contains(p.tone));
+            foreach(var p in PersonaTable.All){
+                string prompt=Initiative.PersonaPrompt(p);
+                Check(prompt.Contains(p.tone)&&prompt.Contains("称呼用户为「用户」"));
+                string custom=Initiative.PersonaPrompt(p,"阿川");
+                Check(custom.Contains("称呼用户为「阿川」")&&!custom.Contains("称呼用户为「你」")&&!custom.Contains("称呼用户为「用户」"));
+                Check(Initiative.PersonaPrompt(p)==prompt);
+            }
             var pace=new ConversationPace{Returned=true};
             for(int i=0;i<8;i++)Check(!pace.Tick(1,true,false));
             Check(pace.Tick(1,true,false));pace.Interrupted();pace.Returned=false;

@@ -164,13 +164,14 @@ namespace WhaleFocus.Ai
             };
             return DeskThoughts[(n-1)%DeskThoughts.Length];
         }
-        internal static string PersonaPrompt(Persona p)
+        internal static string PersonaPrompt(Persona p, string preferredName = null)
         {
-            if(p==null)return "你是 WhaleFocus 的中文陪伴角色。";
+            string address=UserAddress.Instruction(preferredName ?? p?.appellation);
+            if(p==null)return "你是 WhaleFocus 的中文陪伴角色。"+address;
             string style=p.id=="openai"?"你是白银龙 Astra，表面清冷，熟了偶尔轻轻吐槽，关心藏在话里。":
                 p.id=="deepseek"?"你是小肥鱼，亲近、俏皮，懂得留白。":
                 p.id=="glm"?"你是机灵的狐狸，喜欢开善意的小玩笑。":"你是"+p.name+"。";
-            return style+p.tone+" 称呼用户为「"+p.appellation+"」。"+string.Join("。",p.avoid??new string[0])+"。用自然中文，不要每次都问候或追问。";
+            return style+p.tone+string.Join("。",p.avoid??new string[0])+"。用自然中文，不要每次都问候或追问。"+address;
         }
         internal static string Style(string id)
         {

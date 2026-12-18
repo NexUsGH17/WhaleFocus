@@ -175,8 +175,9 @@ namespace WhaleFocus
                 // Counter the spine lean once, as an absolute pitch offset.
                 p += FocusMotion.CounterLean(app.ArmBlend,ArmIk.TypingPose?ArmIk.TypeLean:16f);
                 // Read along the display, with short glances down to the keys.
-                y += working * (2.3f * motion.Shift - 1.4f * motion.Reading);
-                p += working * (2.0f - 6.8f * motion.Reading - 0.36f * motion.Breath);
+                y += working * (1.15f * motion.Shift - 1.4f * motion.Reading + 1.3f*motion.Phrase.Scan);
+                p += working * (2.0f - 6.8f * motion.Reading - 0.36f * motion.Breath + .8f*motion.Phrase.Rest);
+                p -= app.Gather*4.3f;
             }
             if(animated){
                 motion.CameraSide=Mathf.Clamp(wantYaw/12f,-1,1);
@@ -188,10 +189,14 @@ namespace WhaleFocus
                 var rest=motion.Rest;
                 float away=(1-Mathf.Max(g.attention,motion.engage))*weight;
                 y-=away*(8f+4f*motion.Shift);
-                p-=away*(3f+5f*rest.fidget);
+                y=Mathf.Lerp(y,20f+motion.Shift*1.5f,motion.Lounge*away);
+                p-=away*(3f+5f*rest.fidget+motion.Lounge*3.5f);
                 y=Mathf.Lerp(y,yaw,motion.engage);
                 p=Mathf.Lerp(p,pitch,motion.engage);
-                p+=rest.stretch*6+rest.brush*3-rest.grasp*9+rest.lift*11;
+                // Track the cup on its way up, then raise the chin for the sip.
+                y=Mathf.Lerp(y,Mathf.Lerp(6f,-12f,rest.lift),rest.grasp);
+                p=Mathf.Lerp(p,-14f+12f*rest.lift+4.5f*rest.sip,rest.grasp);
+                p+=rest.stretch*6+rest.brush*3;
                 // Head follows the eyes, without pulling a hand away from the mug or face.
                 float window=motion.WindowLook*weight;
                 if(window>.001f){
@@ -226,7 +231,7 @@ namespace WhaleFocus
             if (animated)
             {
                 float tilt=motion.Gesture.roll+(1-motion.Gesture.attention)*weight*
-                    (motion.Beat.Roll+1.8f*motion.Glance-motion.Shift);
+                    (motion.Beat.Roll+1.8f*motion.Glance-motion.Shift+motion.Lounge*3.8f);
                 if(motion.Actor=="deepseek")tilt+=motion.Rest.brush*(2.2f+1.2f*motion.Rest.sweep);
                 head.rotation=Quaternion.AngleAxis(tilt,dir)*head.rotation;
             }

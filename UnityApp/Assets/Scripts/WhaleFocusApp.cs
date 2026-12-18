@@ -23,7 +23,7 @@ namespace WhaleFocus
         bool homeSet;
 
         [Header("转身")]
-        public float turnDuration = 1.38f;
+        public float turnDuration = 1.70f;
         public AnimationCurve turnEase = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
         public PomodoroStore store;
@@ -36,7 +36,8 @@ namespace WhaleFocus
         /// <summary>设置面板保存后调用：立即切换陪伴模型，不用重启。</summary>
         public void ApplyProvider(Ai.ProviderConfig pc, string apiKey)
         {
-            if (ai != null) ai.ApplyProvider(pc, apiKey);
+            if (ai != null && pc != null) ai.ApplyProvider(pc, apiKey, store?.Data?.preferredName,
+                Ai.ModelChoice.Read(store?.Data?.models, pc));
         }
 
         readonly FocusMotion transition = new FocusMotion();
@@ -47,6 +48,8 @@ namespace WhaleFocus
         /// 与转身同一条缓动曲线升降，转身途中手臂贴着身体扫过，不会横穿胸口。
         /// </summary>
         internal bool TurningToDesk=>lastMode==Mode.Focus;
+        internal bool DeskPause {get;private set;}
+        internal float Gather => transition.Gather;
         public float ArmBlend => transition.Arms;
         public float GazeBlend => transition.Gaze;
         public float TurnBlend => transition.Turn;
@@ -150,6 +153,7 @@ namespace WhaleFocus
         {
             var mode = (Core != null && Core.phase == Phase.Focus && Core.Running) ? Mode.Focus : Mode.Idle;
             lastMode = mode;
+            DeskPause=false;
             float toYaw = mode == Mode.Focus ? focusYaw : idleYaw;
             transition.Snap(mode==Mode.Focus);
             if (characterRoot != null) characterRoot.rotation = Quaternion.Euler(0f, toYaw, 0f);
@@ -168,10 +172,15 @@ namespace WhaleFocus
             CheckNewDay();
             Core?.Tick();
 
-            // 只有"真的在专注"才背对镜头；暂停/休息/挂机一律转回来看你
+            // 短暂停留在桌边，休息和停止则收手转身。
             if (Core != null)
             {
-                var wanted = Ai.ProjectAgent.Pose(Core.phase == Phase.Focus && Core.Running) ? Mode.Focus : Mode.Idle;
+                bool focus=Core.phase==Phase.Focus;
+                bool running=focus && Core.Running;
+                bool hold=transition.HoldDesk(Time.unscaledDeltaTime,running,focus&&!Core.Waiting);
+                bool working=Ai.ProjectAgent.Pose(running);
+                DeskPause=hold&&!working&&Ai.ProjectAgent.Pose(true);
+                var wanted=working||DeskPause?Mode.Focus:Mode.Idle;
                 SetMode(wanted);
             }
             StepVisual(Time.unscaledDeltaTime);
@@ -220,7 +229,7 @@ namespace WhaleFocus
             Slide();
         }
 
-        /// <summary>连人带椅按独立滑动曲线 在原位与"贴桌"位之间滑动（挂机/暂停 = 原位）。</summary>
+        /// <summary>连人带椅按独立滑动曲线 在原位与"贴桌"位之间滑动（挂机时回原位）。</summary>
         Transform fittedActor;
         float seatDepth;
         void Slide()
@@ -239,8 +248,8 @@ namespace WhaleFocus
                     // Position the cushion under the hips without moving the hands off the desk.
                     // Longer hair and capes need additional room at the lumbar support.
                     seatDepth=characterRoot.GetComponent<CastModel>()?.Id switch {
-                        "deepseek"=>.099f, "openai"=>.115f, "claude"=>.093f, "glm"=>.078f,
-                        "kimi"=>.074f, "qwen"=>.096f, "gemini"=>.134f, "xai"=>.146f, _=>0f
+                        "deepseek"=>.099f, "openai"=>.115f, "claude"=>.046f, "glm"=>.032f,
+                        "kimi"=>.032f, "qwen"=>.096f, "gemini"=>.022f, "xai"=>.036f, _=>0f
                     };
                 }
                 chairRoot.position=chairHome+offset-chairRoot.right*(seatDepth+.026f*transition.Roll);

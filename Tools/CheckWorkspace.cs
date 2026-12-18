@@ -23,6 +23,8 @@ class CheckWorkspace
         var f=new AgentWorkspace(root);
         try
         {
+            foreach (var start in new[] {"sk-ms-", "sk-sp-H.", "xai-", "AQ.", "AIza", new string('a',32)+"."})
+                Verify(AgentWorkspace.SensitiveText("value "+start+new string('X',45)), "credential filter");
             File.WriteAllText(file,"alpha\r\nbeta\r\nalpha\r\n",new UTF8Encoding(true));
             File.WriteAllText(Path.Combine(root,".env"),"hidden");
             File.WriteAllText(Path.Combine(root,"sample.json"),"{\"password\":\"abcdefghijk\"}");

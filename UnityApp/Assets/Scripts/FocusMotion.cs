@@ -1,12 +1,71 @@
 namespace WhaleFocus
 {
+    // The hands and gaze sample one clock. Extra reading time is inserted only
+    // between releases, never while a key is down or a wrist is in flight.
+    internal sealed class DeskPhrase
+    {
+        internal const float Period=10.2f;
+        internal float Time { get; private set; }
+        internal float Activity { get; private set; }
+        internal float Rest { get; private set; }
+        int gap,cycle;
+        float wait;
+        static float Ramp(float t,float a,float b)=>FocusMotion.Ease(t,a,b);
+        internal float Keys => Ramp(Time,.60f,1.38f)-Ramp(Time,7.48f,8.32f);
+        internal float LookDown => (Ramp(Time,.76f,.93f)-Ramp(Time,1.54f,1.85f)
+                               +Ramp(Time,5.52f,5.68f)-Ramp(Time,6.08f,6.34f))*(1-Rest);
+        internal float Scan => Ramp(Time,2.18f,2.65f)-Ramp(Time,3.42f,3.58f)
+                            -Ramp(Time,7.82f,8.43f)+Ramp(Time,9.56f,10.08f);
+        internal void Step(float dt,int actor,bool seated,bool typing)
+        {
+            if(dt<=0)return;
+            if(!seated){
+                Time=Activity=Rest=wait=0;
+                gap=0;
+                return;
+            }
+            bool run=typing && wait<=0;
+            Activity=System.Math.Max(0,System.Math.Min(1,Activity+(run?6f:-9f)*dt));
+            Rest=System.Math.Max(0,System.Math.Min(1,Rest+(run?-2f:1.4f)*dt));
+            if(!typing)return;
+            if(wait>0){
+                wait-=dt;
+                if(wait>=0)return;
+                dt=-wait;
+                wait=0;
+            }
+            int variation=actor*11+cycle*13+gap*7;
+            float speed=.91f+.023f*(variation%9);
+            float until=gap==0?3.40f:gap==1?6.51f:gap==2?8.74f:Period;
+            Time+=dt*speed;
+            if(Time<until)return;
+            if(gap==3){
+                Time-=Period;
+                cycle=(cycle+1)%119;
+                gap=0;
+                return;
+            }
+            float dwell=gap==0?.36f+.47f*(variation%7):gap==1?.22f+.32f*(variation%5):1.18f+.53f*(variation%9);
+            wait=dwell-(Time-until)/speed;
+            Time=until;
+            gap++;
+        }
+    }
+
     // Shared reversible timeline. Its phase survives a pause or a new task mid-turn.
     internal sealed class FocusMotion
     {
         internal const float SeatedScale=.90f, SeatHeight=.43f;
         internal const float SeatLift=SeatHeight*(1f-SeatedScale);
         internal const float FocusX=-1.30f, FocusZ=1.56f;
-        float phase, speed;
+        float phase, speed, grace;
+        // A short pause rests the fingers in place. Never retain this state across
+        // a restore, a phase change, a stop, or an interrupted approach.
+        internal bool HoldDesk(float dt,bool running,bool paused){
+            if(running)grace=phase>=.9999f?16f:0;
+            else grace=paused?System.Math.Max(0,grace-dt):0;
+            return !running && grace>0;
+        }
         public float Phase => phase;
         public static float Ease(float x,float a,float b)
         {
@@ -16,8 +75,9 @@ namespace WhaleFocus
         public float Gaze => Ease(phase,0f,.43f);
         public float Turn => Ease(phase,.055f,.84f);
         public float Roll => Ease(phase,.19f,.91f);
-        public float Arms => Ease(phase,.20f,1f);
-        public void Snap(bool focus){phase=focus?1:0;speed=0;}
+        public float Arms => Ease(phase,.255f,1f);
+        public float Gather => Ease(phase,.035f,.37f)*(1-Ease(phase,.46f,.95f));
+        public void Snap(bool focus){phase=focus?1:0;speed=grace=0;}
         public void Advance(float dt,float duration,bool focus)
         {
             if(dt<=0)return;
@@ -52,13 +112,35 @@ namespace WhaleFocus
             // The apron rises above the thighs. Lay the left hand loosely over the
             // right with enough clearance to lift it first for a gesture.
             if(id=="deepseek")return left ? (.079f,.233f,.262f,3f,18f) : (.123f,.209f,.231f,2.39f,20f);
+            if(id=="kimi")return left ? (.137f,.176f,.202f,.925f,6f) : (.139f,.168f,.196f,.89f,9f);
             float height=id switch {
-                "gemini"=>left?.138f:.091f,"kimi"=>left?.167f:.151f,"openai"=>left?.157f:.159f,
+                "gemini"=>left?.138f:.091f,"openai"=>left?.157f:.159f,
                 "xai"=>left?.149f:.152f,"qwen"=>left?.169f:.171f,
                 "glm"=>left?.166f:.165f,_=>.161f
             };
-            float angle=id switch{"openai"=>5f,"qwen"=>5f,"kimi"=>left?9f:5f,"xai"=>6f,_=>9f};
+            float angle=id switch{"openai"=>5f,"qwen"=>5f,"xai"=>6f,_=>9f};
             return (left?.143f:.14f,height,left?.176f:.18f,left?.73f:.68f,angle);
+        }
+
+        // Claude's neck frill and chin overlap in height. Return the fraction
+        // of head influence to remove, and how much of it the neck can retain.
+        internal static (float hold,float neck) ClaudeCollar(float x,float y,float z)
+        {
+            x=System.Math.Abs(x);
+            if(y<.91f || y>1.245f || x>.29f || z<-.105f)return (0,0);
+            float chin=Ease(y,1.200f,1.206f)*Ease(z,.061f,.084f);
+            float jaw=System.Math.Max(chin,Ease(y,1.208f,1.236f));
+
+            // Free the front locks, temple tassel and hair behind the shoulder.
+            float locks=Ease(x,.042f,.067f)*Ease(y,1.090f,1.244f);
+            float tassel=Ease(x,.092f,.131f)*Ease(y,1.126f,1.168f);
+            float depth=.068f-.030f*Ease(x,.103f,.193f)-.024f*Ease(y,1.086f,1.181f);
+            float back=Ease(-z,depth,depth+.031f);
+            float hold=(1-back)*(1-System.Math.Max(tassel,System.Math.Max(locks,jaw)));
+
+            // Only the ruffled rim follows the lower neck. Leave the flower
+            // and black ribbon anchored to the bodice when the head turns.
+            return (hold,.28f*Ease(y,1.179f,1.218f));
         }
 
         // A standing skirt rotates onto the legs with the thighs. Soften only
@@ -73,9 +155,9 @@ namespace WhaleFocus
 
         public static void Wrist(float t,bool mouse,out float travel,out float height,out float clearance)
         {
-            float lead=mouse?0f:.025f;
+            float lead=mouse?0f:.052f;
             travel=Ease(t,.26f-lead,.93f-lead);
-            height=Ease(t,.035f-lead,.48f-lead);
+            height=Ease(t,mouse?.045f:.008f,.48f-lead);
             clearance=(mouse?.038f:.045f)*Ease(t,.15f,.51f)*(1-Ease(t,.65f,1f));
         }
     }

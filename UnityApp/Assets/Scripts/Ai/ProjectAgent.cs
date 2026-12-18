@@ -216,7 +216,7 @@ action 为 create 时需要 path、after、message。after 为完整新文件。
                 previousAnswer=previousGoal=null;
                 stepNumber=1;
                 Activity="分析任务";working=true;
-                transfer=new UnityChatTransport(45);
+                transfer=new UnityChatTransport(90);
                 Sync();
                 job=StartCoroutine(Run(goal,ai.provider));
             }
@@ -226,10 +226,10 @@ action 为 create 时需要 path、after、message。after 为完整新文件。
 
         IEnumerator Run(string goal,IChatProvider provider)
         {
-            var cfg=new ChatConfig{apiKey=ai.config.apiKey,baseUrl=ai.config.baseUrl,
-                model=ai.config.model,maxTokens=1500,temperature=.2f,timeoutSeconds=45};
+            var cfg=ai.config.ForAgent();
+            string protocol=ProtocolText+(edit?EditText:"当前为只读模式。禁止提出写入操作。");
             var history=new List<ChatMessage>{
-                new ChatMessage(Role.System,ProtocolText+(edit?EditText:"当前为只读模式。禁止提出写入操作。")),
+                new ChatMessage(Role.System,protocol),
                 new ChatMessage(Role.User,goal)};
             try
             {
@@ -240,6 +240,8 @@ action 为 create 时需要 path、after、message。after 为完整新文件。
                     Show("第 "+step+"/6 步 · "+cfg.model);
                     string error=null;
                     var answer=new StringBuilder();
+                    // Only address the user in a human-facing message, never in tool arguments.
+                    history[0].text=protocol+"\n以下称呼仅用于 message 字段。"+UserAddress.Instruction(ai.PreferredName);
                     yield return provider.StreamChat(cfg,history,transfer,
                         s=>{if(answer.Length<12000)answer.Append(s);},e=>error=e,()=>{});
                     if(error!=null || ai.provider!=provider){Show("请求中止，请检查模型设置或网络。");yield break;}

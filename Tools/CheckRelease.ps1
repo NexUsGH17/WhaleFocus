@@ -25,20 +25,22 @@ function Invoke-WhaleCheck([string]$test,[string[]]$src){
     }
 }
 try {
-    Invoke-WhaleCheck CheckChatter @('Ai/CompanionMode','Ai/ChatTypes','Ai/ChatSession','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace','CastGesture')
-    Invoke-WhaleCheck CheckRelease @('Ai/KeyStore','PomodoroCore','PomodoroStore')
+    Invoke-WhaleCheck CheckChatter @('Ai/UserAddress','Ai/CompanionMode','Ai/ChatTypes','Ai/ChatSession','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace','CastGesture')
+    Invoke-WhaleCheck CheckRelease @('Ai/UserAddress','Ai/KeyStore','PomodoroCore','PomodoroStore','Ai/ModelChoice','Ai/ChatTypes','Ai/ProviderConfig')
     Invoke-WhaleCheck CheckSpeechPlacement @('Ai/SpeechPlacement')
-    Invoke-WhaleCheck CheckChat @('Ai/AiService','Ai/ChatSession','Ai/IChatTransport','Ai/ChatTypes','Ai/ProviderConfig')
+    Invoke-WhaleCheck CheckChat @('Ai/UserAddress','Ai/AiService','Ai/ModelChoice','Ai/ChatSession','Ai/IChatTransport','Ai/ChatTypes','Ai/ProviderConfig')
     Invoke-WhaleCheck CheckModes @('PomodoroCore','Ai/ConversationPace')
     Invoke-WhaleCheck CheckDesk @('FocusMotion','PortraitFrame')
     Invoke-WhaleCheck CheckStudyLight @('StudyLight','EveningSurfaces')
     Invoke-WhaleCheck CheckTurn @('FocusMotion')
     Invoke-WhaleCheck CheckGestures @('CastGesture')
+    Invoke-WhaleCheck CheckPortrait @('CastFace')
+    Invoke-WhaleCheck CheckHair @('HairMotion','CastFace')
     Invoke-WhaleCheck CheckWorkspace @('Ai/AgentWorkspace')
     Invoke-WhaleCheck CheckGemini @('../Editor/TestGemini','Ai/GeminiProvider','Ai/ChatTypes','Ai/IChatTransport','Ai/SseParser')
-    Invoke-WhaleCheck CheckAgentFlow @('Ai/AgentWorkspace','Ai/ProjectAgent','Ai/IChatTransport','Ai/ChatTypes')
-    Invoke-WhaleCheck CheckCompanion @('../../../Tools/NoteStubs','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace')
-    Invoke-WhaleCheck CheckInitiative @('../../../Tools/NoteStubs','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace')
+    Invoke-WhaleCheck CheckAgentFlow @('Ai/UserAddress','Ai/AgentWorkspace','Ai/ProjectAgent','Ai/IChatTransport','Ai/ChatTypes')
+    Invoke-WhaleCheck CheckCompanion @('Ai/UserAddress','../../../Tools/NoteStubs','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace')
+    Invoke-WhaleCheck CheckInitiative @('Ai/UserAddress','../../../Tools/NoteStubs','Ai/KeyStore','Ai/Initiative','Ai/AgentWorkspace','Ai/PersonaTable','Ai/ConversationPace')
 } finally {
     [IO.Directory]::Delete($folder.FullName)
 }

@@ -10,6 +10,9 @@ namespace WhaleFocus.Ai
         public string baseUrl;     // 不带结尾斜杠
         public string model;       // 默认模型名
         public string displayName; // 界面上显示的名字
+        // The original default is part of the existing encrypted thread filename.
+        // Do not rotate the storage identity on a catalog or model change.
+        public string memoryModel;
         public string personaId;   // 指向 PersonaTable
     }
 }

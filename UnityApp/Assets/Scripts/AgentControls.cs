@@ -6,7 +6,7 @@ namespace WhaleFocus
 {
     public partial class HudView
     {
-        internal void BuildAgent(AiService service)
+        internal void BuildAgent(AiService service, WhaleFocusApp app)
         {
             var root=(RectTransform)transform;
             var font=UiFont();
@@ -23,7 +23,7 @@ namespace WhaleFocus
             var agent=overlay.gameObject.AddComponent<ProjectAgent>();
             agent.ai=service;
             var card=MakeRect("Workspace",overlay);
-            Place(card,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(920,710));
+            Place(card,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(920,760));
             var surface=UiTheme.CardBg;surface.a=1;
             Skin(card,surface,22);
             Text Label(string n,string value,float y,int size)
@@ -61,20 +61,57 @@ namespace WhaleFocus
             agent.clear=ButtonAt("Clear","新会话",572,15,104,agent.ResetThread);
             ButtonAt("Copy","复制结果",686,15,114,()=>GUIUtility.systemCopyBuffer=agent.output.text);
             ButtonAt("Close","关闭",812,15,82,agent.Close);
-            Label("Scope","项目文件夹    ·    只选择可共享目录    ·    桌边模式可收起本窗口 · 追问附上轮摘要    ·    新会话清除撤销记录",64,14);
-            agent.folder=Entry("Folder",@"粘贴绝对路径，例如 D:\Projects\MyApp",99,44);
+            var agentFields = new ModelFields(card, font, "Agent", 68, 144, 285, 552, 116);
+            var modelTitle = At(MakeLabel("AgentTitle",card,font,15,UiTheme.Body,TextAnchor.MiddleLeft),26,68,114,36);
+            modelTitle.text = "Agent 模型";
+            var effortTitle = At(MakeLabel("EffortTitle",card,font,15,UiTheme.Body,TextAnchor.MiddleLeft),462,68,88,36);
+            effortTitle.text = "思考强度";
+            var savedHint = At(MakeLabel("SaveHint",card,font,14,UiTheme.Secondary,TextAnchor.MiddleRight),672,68,222,36);
+            void BindAgent()
+            {
+                var cfg = service.config;
+                agentFields.Bind(cfg.providerId, cfg.agentModel, cfg.agentEffort);
+                var pc = ProviderRegistry.Find(cfg.providerId);
+                savedHint.text = (cfg.IsPlan ? "Token Plan" : pc?.displayName) + "  ·  独立保存";
+            }
+            agentFields.Changed = () =>
+            {
+                var cfg = service.config;
+                var pc = ProviderRegistry.Find(cfg.providerId);
+                var data = app.store?.Data;
+                if (pc == null || data == null || agent.Running || agent.NeedsReview) { BindAgent(); return; }
+                var previous = data.models;
+                var choice = ModelChoice.Read(previous, pc);
+                choice.agentModel = agentFields.Model;
+                choice.agentEffort = agentFields.Effort;
+                data.models = previous == null ? new System.Collections.Generic.List<ModelChoice>() :
+                    new System.Collections.Generic.List<ModelChoice>(previous);
+                choice.Put(data.models);
+                if (!app.store.TrySave())
+                {
+                    data.models = previous;
+                    BindAgent();
+                    savedHint.text = "保存失败，已还原";
+                    return;
+                }
+                cfg.agentModel = choice.agentModel;
+                cfg.agentEffort = choice.agentEffort;
+                savedHint.text = (cfg.IsPlan ? "Token Plan" : pc.displayName) + "  ·  已保存";
+            };
+            Label("Scope","项目文件夹    ·    只选择可共享目录    ·    桌边模式可收起本窗口 · 追问附上轮摘要    ·    新会话清除撤销记录",114,14);
+            agent.folder=Entry("Folder",@"粘贴绝对路径，例如 D:\Projects\MyApp",149,44);
             agent.folder.onValueChanged.AddListener(agent.DirectoryChanged);
-            agent.task=Entry("Task","输入任务，或用 /list、/read 文件、/find 关键字 本地浏览",154,68);
+            agent.task=Entry("Task","输入任务，或用 /list、/read 文件、/find 关键字 本地浏览",204,68);
             agent.task.lineType=InputField.LineType.MultiLineNewline;
-            Label("Notice","自然语言任务会把任务、文件名、搜索结果和读取的代码发送给当前模型，每次最多 6 次请求，额外消耗 token。",227,14);
-            agent.mode=ButtonAt("Mode","只读规划",26,268,130,agent.ToggleMode);
+            Label("Notice","自然语言任务会把任务、文件名、搜索结果和读取的代码发送给当前模型，每次最多 6 次请求，额外消耗 token。",277,14);
+            agent.mode=ButtonAt("Mode","只读规划",26,318,130,agent.ToggleMode);
             agent.modeLabel=agent.mode.transform.Find("Label").GetComponent<Text>();
-            agent.run=ButtonAt("Run","运行任务",166,268,130,agent.Begin);
-            agent.reject=ButtonAt("Cancel","停止 / 放弃",306,268,130,agent.Cancel);
-            agent.apply=ButtonAt("Approve","确认写入",764,268,130,agent.Accept);
-            agent.status=At(MakeLabel("Status",card,font,14,UiTheme.Secondary,TextAnchor.MiddleCenter),445,268,308,40);
+            agent.run=ButtonAt("Run","运行任务",166,318,130,agent.Begin);
+            agent.reject=ButtonAt("Cancel","停止 / 放弃",306,318,130,agent.Cancel);
+            agent.apply=ButtonAt("Approve","确认写入",764,318,130,agent.Accept);
+            agent.status=At(MakeLabel("Status",card,font,14,UiTheme.Secondary,TextAnchor.MiddleCenter),445,318,308,40);
 
-            var viewport=At(MakeRect("Viewport",card),26,324,868,361);
+            var viewport=At(MakeRect("Viewport",card),26,374,868,361);
             var background=Paint(viewport,UiTheme.Track);
             background.raycastTarget=true;
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -135,19 +172,20 @@ namespace WhaleFocus
             hint.text="输入任务，或 /find 关键词";
             hint.raycastTarget=false;prompt.placeholder=hint;
             var go=Tool("Submit","执行",277,176,71,out var goText);
-            var minimize=ButtonAt("Dock","桌边模式",610,268,144,()=>{
+            var minimize=ButtonAt("Dock","桌边模式",610,318,144,()=>{
                 if(service.Busy){ShowNotice("等聊天回复结束后再进入桌边模式");return;}
                 if(agent.NeedsReview || !agent.Dock())return;
                 if(!agent.Running && string.IsNullOrEmpty(prompt.text) && string.IsNullOrEmpty(agent.Summary))
                     prompt.text=agent.task.text;
             });
-            At(agent.status.rectTransform,440,268,165,40);
+            At(agent.status.rectTransform,440,318,165,40);
             agent.status.resizeTextForBestFit=true;agent.status.resizeTextMinSize=11;agent.status.resizeTextMaxSize=14;
             bool wasRunning=false,wasPending=false,preferDesk=false;
             void Repaint()
             {
                 if(!ProjectAgent.Open)return;
                 bool review=agent.NeedsReview,busy=agent.Running;
+                agentFields.Enable(!busy && !review);
                 if((review&&!wasPending)||(wasRunning&&!busy)){
                     var look=FindAnyObjectByType<LookAtCamera>();
                     if(look)look.Acknowledge(!review);
@@ -192,6 +230,7 @@ namespace WhaleFocus
             if(companion)agent.Completed=companion.ProjectFinished;
             agent.Updated=Repaint;
             agent.Closed=()=>{
+                agentFields.Hide();
                 desk.gameObject.SetActive(false);prompt.text="";
                 sheet.alpha=1;sheet.interactable=sheet.blocksRaycasts=true;
                 chatBar.SetActive(true);bubbles.SetActive(true);
@@ -208,6 +247,7 @@ namespace WhaleFocus
                 ClosePopups();
                 var mode=GetComponent<CompanionMode>();
                 if(mode)mode.Suspend();
+                BindAgent();
                 overlay.SetAsLastSibling();
                 overlay.gameObject.SetActive(true);
                 if(preferDesk && !string.IsNullOrWhiteSpace(agent.folder.text))agent.Dock();

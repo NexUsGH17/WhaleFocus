@@ -92,6 +92,7 @@ namespace WhaleFocus.Ai {
         static void Check(bool b,string test){if(!b)throw new Exception(test);}
         static void Main(){
             var mode=new CompanionMode();var ai=new AiService();var timer=new PomodoroCore();
+            ai.session.SystemPrompt=Initiative.PersonaPrompt(PersonaTable.Find("deepseek"),"阿川");
             mode.Bind(ai,new HudView(),timer,new Text(),new Text(),new Text(),new Text());
             var button=new Text();mode.BindControls(new Text(),new Text(),button,new Text());
             var update=typeof(CompanionMode).GetMethod("Update",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
@@ -110,6 +111,7 @@ namespace WhaleFocus.Ai {
             ai.panel.Composing=true;Tick(200);Check(MonoBehaviour.Job==null,"draft");
             ai.panel.Composing=false;Tick(6);Finish("ASIDE|第一句|第二句",false);
             Check(CompanionMotion.looks==1&&ai.panel.Lines.Count==0,"look before speech");Tick(1);
+            Check(ai.provider.Prompt.Contains("称呼用户为「阿川」"),"chatter address");
             Check(ai.provider.Prompt.Contains("托着腮")&&ai.provider.Prompt.Contains("下雨"),"scene context");
             Check(ai.panel.Lines.Count==1,"defer");Tick(12);
             Check(ai.panel.Lines.Count==2&&ai.Opening.Contains("第一句")&&ai.provider.Calls==1,"two beats, one request");

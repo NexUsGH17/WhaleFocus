@@ -13,6 +13,7 @@ namespace WhaleFocus
         internal struct BreakPose
         {
             public float grasp,lift,brush,sweep,stretch,fidget,glance,recline;
+            public float sip=>Ease((lift-.86f)/.14f);
             public bool HandsBusy=>grasp+brush+stretch+fidget>0;
         }
         // 2 leads the stretch, 1 follows, 0 stays supported on the lap.
@@ -22,7 +23,7 @@ namespace WhaleFocus
             if(left==leadLeft)return 2;
             return id=="deepseek"||id=="gemini"?1:0;
         }
-        float still,actionTime,attentionTime;
+        float still,actionTime,attentionTime,returnAge;
         int sequence;
         bool doing,retractBrush;
         public BreakPose Rest {get;private set;}
@@ -34,7 +35,7 @@ namespace WhaleFocus
                 if(idle&&!speaking)still+=dt;
                 else still=0;
                 if(still>=15+sequence*7%13 && (!active || clock<wait)){
-                    doing=true;actionTime=0;still=0;
+                    doing=true;actionTime=returnAge=still=0;
                 }
             }
             var p=new BreakPose();
@@ -44,13 +45,16 @@ namespace WhaleFocus
                     // Keep the point reached along the fringe. Mirroring the clock
                     // alone would jump to the opposite end of the sweep.
                     actionTime=Math.Max(5.45f,Math.Max(actionTime,8-actionTime))+dt*2.15f;
-                }else{
-                    actionTime+=dt;
-                    if(!idle || speaking){
-                        actionTime=Math.Max(actionTime,8-actionTime);
-                        actionTime+=dt*4;
-                    }
-                }
+                }else if(!idle || speaking || returnAge>0){
+                    // Reverse on the same path, skipping only the stationary hold.
+                    // Ease into the return and finish it even after a short reply.
+                    float holdEnd=(sequence%4) switch {0=>4.46f,2=>5.2f,_=>6.4f};
+                    actionTime=Math.Max(holdEnd,Math.Max(actionTime,8-actionTime));
+                    returnAge+=dt;
+                    // Clear the desk within one second even from full lift.
+                    float speed=(sequence%4)==0?3.84f:2.26f;
+                    actionTime+=dt*(.75f+(speed-.75f)*Ease(returnAge/.14f));
+                }else actionTime+=dt;
                 float t=actionTime;
                 switch(sequence%4){
                     case 0:

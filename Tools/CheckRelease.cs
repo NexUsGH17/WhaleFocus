@@ -60,6 +60,14 @@ class CheckRelease {
         Check(store.TrySave() && !store.WriteFailed,"retry");
         File.WriteAllText(path,"{\"dailyGoal\":6}");
         Check(store.Load().dailyGoal==6 && !store.Recovered,"legacy save");
+        Check(store.Data.preferredName=="用户","legacy address");
+        store.Data.preferredName="  星 云  ";
+        Check(store.TrySave() && store.Load().preferredName=="星 云","saved address");
+        Check(UserAddress.Normalize(" \r\n  ")=="用户","blank name");
+        Check(UserAddress.Normalize(" 小鱼\n\t同学 ")=="小鱼 同学","single line");
+        Check(UserAddress.Normalize(new string('甲',31)+"🐋").Length==31,"surrogate limit");
+        Check(UserAddress.Normalize("鲸🐋")== "鲸🐋","emoji");
+        Check(!UserAddress.Instruction("a」\nb「x").Contains("a」"),"name delimiter");
         store.Delete();Check(store.Load().dailyGoal==8,"delete backup");
         var keys=new KeyStore(dir);
         const string fake="demo-secret-测试";

@@ -11,10 +11,10 @@ profiles = {
  'gpt': ((296,679,57),(365,575,37),(-36,0,68)),
  'claude': ((296,632,46),(366,498,36),(-29,0,72)),
  'glm': ((304,646,29),(378,523,20),(-32,0,68)),
- 'kimi': ((239,647,71),(259,527,59),(-10,0,78)),
+ 'kimi': ((241,659,37),(271,535,53),(-15,0,75)),
  'qwen': ((343,718,143),(434,620,145),(-30,0,75)),
  'gemini': ((335,667,-2),(429,548,-37),(-36,0,65)),
- 'grok': ((329,650,17),(425,518,4),(-30,0,77)),
+ 'grok': ((356,672,25),(446,534,3),(-25,0,76)),
 }
 def unit(v):return v/np.linalg.norm(v)
 def ease(v,l,h):
@@ -117,6 +117,7 @@ def bake(file,out):
         wrist,tip,thumb=np.array(profiles[file.stem])*[sign,1,1]
         if side=='Right':
             if file.stem=='gemini':wrist=np.array([338,665,10]);tip=np.array([411,563,-7])
+            if file.stem=='kimi':wrist=np.array([236,659,37]);tip=np.array([264,534,52])
             if file.stem=='glm':tip=np.array([404,522,26])
         # Retain original lengths so desk reach and the elbow limits stay valid.
         forward=unit(tip-wrist)
@@ -197,7 +198,11 @@ def bake(file,out):
         struct.pack('<i',240000)+newTri.astype('<i4').tobytes()+raw[offset+4+240000*4:])
 
 if __name__=='__main__':
-    source,dest=map(Path,sys.argv[1:])
+    if len(sys.argv) not in (3,4):raise ValueError('FitHands.py input_dir output_dir [character]')
+    source,dest=map(Path,sys.argv[1:3])
     if source.resolve()==dest.resolve():raise ValueError('use a separate output directory')
     dest.mkdir(exist_ok=True)
-    for name in profiles:bake(source/(name+'.bytes'),dest/(name+'.bytes'))
+    selected=[sys.argv[3].lower()] if len(sys.argv)==4 else profiles
+    for name in selected:
+        if name not in profiles:raise ValueError('unknown cast member')
+        bake(source/(name+'.bytes'),dest/(name+'.bytes'))

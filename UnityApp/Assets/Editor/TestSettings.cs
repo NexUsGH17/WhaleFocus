@@ -23,6 +23,142 @@ namespace WhaleFocus
             else { fail++; Debug.LogError("FAIL " + name + (string.IsNullOrEmpty(extra) ? "" : " | " + extra)); }
         }
 
+        sealed class Capture : IChatTransport
+        {
+            public string Body, Url;
+            public System.Collections.IEnumerator Post(string url, string jsonBody,
+                System.Collections.Generic.Dictionary<string,string> headers,
+                Action<string> onChunk, Action<string> onError, Action onDone)
+            {
+                Url = url;
+                Body = jsonBody;
+                onDone();
+                yield break;
+            }
+        }
+
+        static void CheckAddressProtocol(WhaleFocusApp app)
+        {
+            foreach (var pc in ProviderRegistry.All)
+            {
+                app.ApplyProvider(pc, "offline-fixture");
+                var session = app.ai.session;
+                session.AddUser("你好");
+                var capture = new Capture();
+                var request = app.ai.provider.StreamChat(app.config, session.BuildContext(), capture,
+                    _ => {}, _ => {}, () => {});
+                while (request.MoveNext()) { }
+                string slot = pc.protocol == Protocol.Anthropic ? "\"system\":" :
+                    pc.protocol == Protocol.Gemini ? "\"systemInstruction\":" : "\"role\":\"system\"";
+                string body = capture.Body ?? "";
+                string marker = "称呼用户为「阿川」";
+                int at = body.IndexOf(marker, StringComparison.Ordinal);
+                Check(pc.id + " 发送一次当前称呼", body.Contains(slot) &&
+                    at > body.IndexOf(slot, StringComparison.Ordinal) &&
+                    at == body.LastIndexOf(marker, StringComparison.Ordinal) &&
+                    !body.Contains("称呼用户为「你」") && session.History.Count == 1);
+            }
+        }
+
+        static void CheckModelSettings(SettingsPanel panel, WhaleFocusApp app, string dir)
+        {
+            panel.Close();
+            panel.Open();
+            var model = panel.panelRoot.transform.Find("ChatModel").GetComponent<Dropdown>();
+            var effort = panel.panelRoot.transform.Find("ChatEffort").GetComponent<Dropdown>();
+            foreach (var pc in ProviderRegistry.All)
+            {
+                panel.SelectProvider(pc.id);
+                panel.keyField.text = "fake-credential-" + pc.id;
+                var models = ModelCatalog.Models(pc.id);
+                Check(pc.id + " 的默认型号有效", models.Length > 1 && models[0] == pc.model);
+                model.value = models.Length - 1;
+                effort.value = 1;
+            }
+            panel.SelectProvider("kimi");
+            Check("切回仍有草稿", panel.keyField.text == "fake-credential-kimi" &&
+                model.value == model.options.Count - 1 && effort.value == 1);
+            panel.Save();
+            panel.Close();
+            var keys = new KeyStore(dir);
+            keys.Load();
+            var loaded = new PomodoroStore(dir).Load();
+            var raw = File.ReadAllText(keys.FilePath) + File.ReadAllText(app.store.FilePath);
+            Check("八组凭据不进明文存档", !raw.Contains("fake-credential-") && loaded.models.Count == 8);
+            foreach (var pc in ProviderRegistry.All)
+            {
+                var choice = ModelChoice.Read(loaded.models, pc);
+                var models = ModelCatalog.Models(pc.id);
+                var last = models[models.Length - 1];
+                Check(pc.id + " 独立保存模型和凭据", choice.chatModel == last &&
+                    choice.chatEffort == ModelCatalog.Efforts(last)[1] && choice.agentModel == pc.model &&
+                    keys.Get(pc.id) == "fake-credential-" + pc.id);
+                app.ApplyProvider(pc, keys.Get(pc.id));
+                var cfg = app.config;
+                var agent = cfg.ForAgent();
+                var companion = cfg.ForCompanion(128);
+                Check(pc.id + " 按角色路由", app.ai.CharacterId == pc.personaId && agent.apiKey == keys.Get(pc.id) &&
+                    agent.model == pc.model && cfg.model == last && agent.baseUrl == pc.baseUrl &&
+                    agent.IsAgent && !cfg.IsAgent && !companion.IsAgent && companion.effort == choice.chatEffort);
+                foreach (string name in models)
+                {
+                    foreach (string level in ModelCatalog.Efforts(name))
+                    {
+                        cfg.model = name;
+                        cfg.effort = level;
+                        var capture = new Capture();
+                        var request = app.ai.provider.StreamChat(cfg, app.ai.session.BuildContext(), capture,
+                            _ => {}, _ => {}, () => {});
+                        while (request.MoveNext()) { }
+                        string body = capture.Body ?? "";
+                        bool valid = !body.Contains(cfg.apiKey) && capture.Url.StartsWith(pc.baseUrl + "/", StringComparison.Ordinal) &&
+                            (pc.protocol == Protocol.Gemini ? capture.Url.Contains("/" + name + ":") : body.Contains("\"model\":\"" + name + "\""));
+                        if (level == "")
+                            valid &= !body.Contains("reasoning_effort") && !body.Contains("thinking") && !body.Contains("output_config");
+                        else if (pc.id == "gemini") valid &= body.Contains("\"thinkingLevel\":\"" + level.ToUpperInvariant() + "\"");
+                        else if (pc.id == "claude") valid &= body.Contains("\"effort\":\"" + level + "\"") && body.Contains("\"adaptive\"");
+                        else if (pc.id == "qwen") valid &= body.Contains("\"enable_thinking\":" + (level == "off" ? "false" : "true"));
+                        else if (level == "off") valid &= body.Contains("\"type\":\"disabled\"");
+                        else valid &= body.Contains("\"reasoning_effort\":\"" + level + "\"");
+                        if (name.StartsWith("gpt-5")) valid &= body.Contains("\"max_completion_tokens\":") && !body.Contains("temperature");
+                        Check(pc.id + " " + name + " " + level + " 参数", valid);
+                    }
+                }
+            }
+            panel.Open();
+            panel.SelectProvider("xai");
+            panel.keyField.text = "draft";
+            panel.SelectProvider("glm");
+            panel.Close();
+            panel.Open();
+            panel.SelectProvider("xai");
+            Check("关闭放弃未保存草稿", panel.keyField.text == keys.Get("xai"));
+            panel.keyField.text = "sk-ms-dummy";
+            panel.Save();
+            Check("拒绝明显不匹配的密钥", app.store.Data.providerId == "kimi");
+            panel.Close();
+            panel.Open();
+            panel.SelectProvider("qwen");
+            panel.keyField.text = "sk-sp-dummy";
+            panel.Save();
+            var plan = app.config;
+            var blocked = new Capture();
+            string error = null;
+            var call = app.ai.provider.StreamChat(plan.ForCompanion(128), app.ai.session.BuildContext(), blocked,
+                _ => {}, e => error = e, () => {});
+            while (call.MoveNext()) { }
+            Check("套餐只用于交互 Agent", !model.interactable && blocked.Body == null && error != null &&
+                plan.ForAgent().baseUrl == "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
+            panel.keyField.text = "";
+            panel.Save();
+            keys.Load();
+            Check("单独移除不波及其他角色", !keys.Has("qwen") && keys.Get("kimi") == "fake-credential-kimi");
+            var invalid = new ModelChoice { providerId = "glm", chatModel = "cross-provider", agentEffort = "invalid" };
+            invalid.Put(loaded.models);
+            var fallback = ModelChoice.Read(loaded.models, ProviderRegistry.Find("glm"));
+            Check("无效型号回落到本服务", fallback.chatModel == ProviderRegistry.Find("glm").model && fallback.agentEffort == "low");
+        }
+
         public static void Run()
         {
             pass = fail = 0;
@@ -52,6 +188,9 @@ namespace WhaleFocus
                 Check("静态 IsOpen 初始 false", !SettingsPanel.IsOpen);
                 panel.Open();
                 Check("Open → IsOpen", panel.IsShown);
+                Check("默认称呼", panel.preferredNameField.text == "用户" &&
+                    app.ai.session.SystemPrompt.Contains("称呼用户为「用户」"));
+                panel.preferredNameField.text = "草稿";
                 Check("Open → 静态 IsOpen true（HUD 快捷键屏蔽）", SettingsPanel.IsOpen);
                 var about = panel.panelRoot.transform.Find("About").GetComponent<Button>();
                 var page = panel.transform.Find("AboutPage");
@@ -86,6 +225,8 @@ namespace WhaleFocus
 
                 // 2) 正常保存
                 panel.Open();
+                Check("关闭不保存称呼", panel.preferredNameField.text == "用户");
+                panel.preferredNameField.text = "  小树  ";
                 panel.focusField.text = "45";
                 panel.shortField.text = "10";
                 panel.longField.text = "20";
@@ -100,6 +241,16 @@ namespace WhaleFocus
                 Check("存档文件存在", File.Exists(store.FilePath));
                 var reloaded = new PomodoroStore(dir).Load();
                 Check("存档回读 45", reloaded.focusMinutes == 45 && reloaded.dailyGoal == 6);
+                Check("称呼保存与回读", reloaded.preferredName == "小树" && panel.preferredNameField.text == "小树" &&
+                    app.ai.session.SystemPrompt.Contains("称呼用户为「小树」"));
+                var current = app.ai.provider;
+                app.ai.session.AddUser("我还在");
+                panel.preferredNameField.text = "阿川";
+                panel.Save();
+                Check("改称呼保留聊天", app.ai.provider == current && app.ai.session.History.Count == 1 &&
+                    app.ai.session.History[0].text == "我还在" &&
+                    app.ai.session.BuildContext()[0].text.Contains("称呼用户为「阿川」") &&
+                    !app.ai.session.SystemPrompt.Contains("小树"));
                 var keys2 = new KeyStore(dir); keys2.Load();
                 Check("KeyStore 取回 sk-test", keys2.Get("deepseek") == "sk-test");
 
@@ -132,6 +283,8 @@ namespace WhaleFocus
                 panel.Close();
                 panel.Open();
                 Check("重开选中 claude", panel.CurrentProviderId == "claude");
+                Check("换模型使用同一称呼", panel.preferredNameField.text == "阿川" &&
+                    app.ai.session.SystemPrompt.Contains("称呼用户为「阿川」"));
                 panel.SelectProvider("deepseek");
                 panel.Save();
                 Check("切回 deepseek 生效", app.config.model == ProviderRegistry.Find("deepseek").model && app.ai.provider is OpenAiCompatProvider);
@@ -157,6 +310,14 @@ namespace WhaleFocus
                 panel.focusField.text = "abc";
                 panel.Save();
                 Check("非数字回落 25", store.Data.focusMinutes == 25);
+
+                CheckAddressProtocol(app);
+                panel.preferredNameField.text = "  ";
+                panel.Save();
+                Check("清空恢复默认称呼", panel.preferredNameField.text == "用户" &&
+                    new PomodoroStore(dir).Load().preferredName == "用户" &&
+                    app.ai.session.SystemPrompt.Contains("称呼用户为「用户」"));
+                CheckModelSettings(panel, app, dir);
             }
             finally
             {

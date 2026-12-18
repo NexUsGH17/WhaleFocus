@@ -16,7 +16,10 @@ namespace WhaleFocus
         public float Shift { get; private set; }
         public float Reading { get; private set; }
         public Vector2 Gaze { get; private set; }
-        float workTime, readBlend, returnAge = 10f;
+        internal readonly DeskPhrase Phrase=new DeskPhrase();
+        internal float Lounge {get; private set;}
+        float readTime,quiet,returnAge=10f;
+        readonly List<Channel> vertical=new List<Channel>();
         bool wasWorking;
         readonly List<Channel> softEyes = new List<Channel>();
         readonly List<Channel> brows = new List<Channel>();
@@ -145,7 +148,7 @@ namespace WhaleFocus
                 BindShape(skin, "CastSmirk", smirks);
                 BindShape(skin, "CastSpeech", lips);
                 BindShape(skin, "CastLook", pupils);
-                BindShape(skin, "CastHair", hair);
+                BindShape(skin, "CastLookDown", vertical);
                 BindShape(skin, "CastEnds", ends);
                 BindShape(skin, "EA_happy_eye", softEyes);
                 BindShape(skin, "EA_brow_happy", brows);
@@ -259,6 +262,7 @@ namespace WhaleFocus
             foreach(var c in smirks)c.Set(0);
             foreach (var c in lips) c.Set(0);
             foreach (var c in pupils) c.Set(0);
+            foreach (var c in vertical) c.Set(0);
             foreach (var c in eyelids) c.Set(0);
             foreach (var c in smile) c.Set(0);
             foreach (var c in softEyes) c.Set(0);
@@ -289,28 +293,30 @@ namespace WhaleFocus
 
         void AnimateFace(float work, float t, float dt)
         {
-            bool working = Ai.ProjectAgent.Pose(app.Core != null && app.Core.phase == Phase.Focus && app.Core.Running);
+            bool working = app.TurningToDesk;
             if (wasWorking && !working && work > 0.35f) returnAge = 0f;
             wasWorking = working;
             returnAge += dt;
 
             // Shift fixation before the head follows. Pitch is positive upwards.
             float aside = Pulse(t, 3.23f, 0.12f, 4.64f, 0.15f);
-            float keys = Pulse(workTime, 1.44f, 0.14f, 2.54f, 0.16f)
-                       + Pulse(workTime, 5.74f, 0.14f, 6.53f, 0.16f);
-            float scan = Pulse(workTime, 0.52f, 0.15f, 1.36f, 0.14f)
-                       - Pulse(workTime, 3.55f, 0.13f, 4.62f, 0.14f);
+            float keys=Phrase.LookDown;
+            float scan=Phrase.Scan;
             float turn = app.GazeBlend - app.TurnBlend;
             var idle = new Vector2(-6f * aside + 2f * Glance, -2f * aside);
+            idle=Vector2.Lerp(idle,new Vector2(4.5f,-2.6f),Lounge);
             var desk = new Vector2(3f * scan, 1.6f - 7f * keys);
-            if(Ai.ProjectAgent.Reading)
+            if(Ai.ProjectAgent.Reading || Phrase.Rest>0)
             {
                 // Slow scan with a short return saccade, independent of the typing cycle.
-                float r=Mathf.Repeat(workTime,1.85f);
-                desk=new Vector2(5.2f*(Ease(r/1.6f)-Ease((r-1.6f)/.25f)) - 2.6f,1.3f);
+                float r=Mathf.Repeat(readTime,2.48f);
+                var line=new Vector2(5.2f*(Ease(r/2.24f)-Ease((r-2.24f)/.24f)) - 2.6f,1.3f);
+                desk=Vector2.Lerp(desk,line,Phrase.Rest);
             }
             var target = Vector2.Lerp(idle, desk, work) + new Vector2(8f * turn, 0f);
-            target.x += Beat.Eyes * (1f - work);
+            target.x += Beat.Eyes * (1f - work)*(1-Lounge);
+            target.y -= 4f*app.Gather;
+            target=Vector2.Lerp(target,new Vector2(3.6f,-6.2f+2.4f*Rest.lift),Rest.grasp);
             target*=1-Gesture.attention;
             target=Vector2.Lerp(target,new Vector2(-5.4f,1.8f),WindowLook);
             if(Actor!="openai")target.x+=Gesture.eyes;
@@ -322,6 +328,7 @@ namespace WhaleFocus
             float warmth = (1f - work) * (0.34f + 0.66f * Mathf.Max(greet, 0.65f * ease));
             float open = 1f - Blink;
             foreach (var c in pupils) c.Set(Mathf.Clamp(Gaze.x / 6f, -1f, 1f) * open);
+            foreach (var c in vertical)c.Set(Mathf.Clamp(-Gaze.y/6f,-1,1)*open*open);
             foreach (var c in eyelids) c.Set(Blink);
             foreach (var r in glints) if (r) r.enabled = Blink < 0.26f;
             foreach (var c in softEyes) c.Set(open * warmth * 0.22f);
@@ -369,11 +376,16 @@ namespace WhaleFocus
             // Shift between two resting poses. Keep the typing gaze on a
             // separate clock so a pause does not skip the current movement.
             Shift = Mathf.Sin(0.48f * time + 0.42f * Mathf.Sin(time * 0.25f));
-            workTime = Mathf.Repeat(workTime + work * dt, 10.2f);
-            Reading = Ease((workTime - 1.60f) / 0.53f) * (1f - Ease((workTime - 2.65f) / 0.58f))
-                    + Ease((workTime - 5.9f) / 0.50f) * (1f - Ease((workTime - 6.65f) / 0.72f));
-            readBlend=Mathf.MoveTowards(readBlend,Ai.ProjectAgent.Reading?1f:0f,dt*4f);
-            Reading*=1f-readBlend;
+            quiet=free&&!talking?quiet+dt:0;
+            float still=Mathf.Repeat(quiet,32f+.73f*actor);
+            float rest=observing&&WindowLook<.02f?
+                Pulse(still,1.6f+actor*.14f,1.42f,13.5f,1.55f)+Pulse(still,21f,1.32f,29f,1.75f):0f;
+            Lounge=Mathf.MoveTowards(Lounge,rest,dt*(observing?1.05f:2.3f));
+            bool moving=work<.9999f||!app.TurningToDesk;
+            Phrase.Step(dt,Mathf.Max(0,actor),work>.46f,
+                !moving&&!app.DeskPause&&!Ai.ProjectAgent.Reading);
+            readTime=Phrase.Rest>0?readTime+dt:0;
+            Reading=Mathf.Lerp(Reading,Phrase.LookDown,1-Mathf.Exp(-7.2f*dt));
             float phase = time * 1.41f + 0.16f * Mathf.Sin(0.53f * time);
             Breath = Mathf.Sin(phase) + 0.11f * Mathf.Sin(2f * phase);
             if (chest)
@@ -386,6 +398,10 @@ namespace WhaleFocus
             // so a suspended window never has to replay missed blinks.
             float age = time - nextBlink;
             Blink = Mathf.Max(Mathf.Max(Gesture.lids,CastRhythm.Blink(age)),Rest.stretch*.95f);
+            // Let the upper lids settle as the eyes drop to the desk.
+            float relaxed=.095f*Reading+.076f*Lounge+.085f*app.Gather;
+            relaxed=Mathf.Lerp(relaxed,.14f+.86f*Rest.sip,Rest.grasp);
+            Blink+=relaxed*(1-Blink);
             if (age > 0.25f) nextBlink = time + 2.6f + 3.2f * (float)random.NextDouble();
             float t = Mathf.Repeat(time + 0.6f * Mathf.Sin(time * 0.31f), 9.7f);
             Glance = Ease((t - 3.4f) / 0.28f) * (1f - Ease((t - 4.75f) / 0.48f));

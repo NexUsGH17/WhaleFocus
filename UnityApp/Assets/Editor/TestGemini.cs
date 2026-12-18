@@ -144,6 +144,8 @@ namespace WhaleFocus.Ai
                 Check(fake.Body == "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"你好\"}]}]," +
                     "\"generationConfig\":{\"maxOutputTokens\":123,\"temperature\":0.25}}", "无系统消息时字段未省略");
             });
+            Test("skip-private-thought", () => Stream(new Fake(
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"推理\"},{\"text\":\"回答\"}]}}]}\n\n")).Success("回答"));
             Test("multiple-parts-first-candidate", () => Stream(new Fake(
                 "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"一\"},{\"text\":\"二\"}]}}," +
                 "{\"content\":{\"parts\":[{\"text\":\"不取\"}]}}]}\n\n")).Success("一", "二"));

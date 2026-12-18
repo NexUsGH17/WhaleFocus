@@ -14,15 +14,39 @@ namespace WhaleFocus
         readonly Seam[] seams=new Seam[2];
         struct Seam
         {
-            public Transform torso,upper,elbow,sleeve;
+            public Transform torso,upper,elbow,sleeve,fold,drape;
+            public Vector3 axis;
             public Vector3 socket;
             public float length;
             public void Fit(){
+                if(fold){
+                    var swing=Quaternion.FromToRotation(axis,elbow.localRotation*axis);
+                    fold.localRotation=Quaternion.SlerpUnclamped(Quaternion.identity,swing,.5f);
+                    // Allow cloth to turn with the wrist, without winding it around
+                    // the elbow. Using sin(twist) keeps the seam continuous at +/-180.
+                    var twist=Quaternion.Inverse(swing)*elbow.localRotation;
+                    float roll=2*twist.w*Vector3.Dot(new Vector3(twist.x,twist.y,twist.z),axis);
+                    drape.localRotation=swing*Quaternion.AngleAxis(38f*roll,axis);
+                }
                 Vector3 origin=upper.InverseTransformPoint(torso.TransformPoint(socket));
                 var delta=elbow.localPosition-origin;
                 sleeve.localPosition=origin;
                 sleeve.localRotation=Quaternion.FromToRotation(Vector3.forward,delta.normalized);
                 sleeve.localScale=new Vector3(sleeve.localScale.x,sleeve.localScale.y,delta.magnitude/length);
+            }
+        }
+        // Use a half-bend joint at the elbow so a folded sleeve keeps its
+        // thickness. Follow the hinge here and let the cuff take the axial roll.
+        internal void BindFolds(ref Transform[] bones,ref Matrix4x4[] bind)
+        {
+            if(!seams[0].fold)return;
+            int first=bones.Length;
+            Array.Resize(ref bones,first+4);
+            Array.Resize(ref bind,first+4);
+            for(int i=0;i<2;i++){
+                bones[first+i]=seams[i].fold;
+                bones[first+i+2]=seams[i].drape;
+                bind[first+i+2]=bind[first+i]=bind[Array.IndexOf(bones,seams[i].elbow)];
             }
         }
         internal void Pose(){
@@ -39,7 +63,7 @@ namespace WhaleFocus
                 "xai"=>new Color32(28,30,40,255),_=>white
             };
             var inner=id switch{
-                "gemini"=>new Color32(37,27,85,255),_=>outer
+                "gemini"=>new Color32(37,27,85,255),"kimi"=>white,_=>outer
             };
             Color32[] shades={
                 new Color32(32,36,80,255),new Color32(23,27,65,255),new Color32(41,46,92,255),
@@ -47,11 +71,7 @@ namespace WhaleFocus
             };
             palette=new Texture2D(shades.Length,1,TextureFormat.RGBA32,false){name="Sleeve colours",wrapMode=TextureWrapMode.Clamp};
             palette.SetPixels32(shades);palette.Apply(false,true);
-            cloth=new Material(Shader.Find("Standard")??Shader.Find("Unlit/Texture")){name="Sleeves",mainTexture=palette};
-            if(cloth.HasProperty("_Glossiness")){
-                cloth.SetFloat("_Glossiness",.11f);
-                cloth.EnableKeyword("_EMISSION");cloth.SetTexture("_EmissionMap",palette);
-            }
+            cloth=CastModel.Portrait("Sleeves",palette,.11f);
             if(id!="deepseek"){
                 Line(id,"Left",bones,vertices,weights);Line(id,"Right",bones,vertices,weights);
                 return;
@@ -67,7 +87,7 @@ namespace WhaleFocus
             }
             Array.Resize(ref triangles,k);
         }
-        internal void Relight(Color fill)=>cloth.SetColor("_EmissionColor",fill);
+        internal void Relight(Color fill,float day,float work)=>CastModel.Light(cloth,fill,day,work);
         internal void Release(){
             foreach(var mesh in meshes)UnityEngine.Object.Destroy(mesh);
             UnityEngine.Object.Destroy(cloth);
@@ -87,13 +107,14 @@ namespace WhaleFocus
             var direction=(e-a).normalized;
             var onward=hand.localPosition.normalized;
             var offset=id switch{
-                "gemini"=>new Vector3(.027f,0,-.015f),"xai"=>new Vector3(.034f,0,.018f),
-                "kimi"=>new Vector3(.015f,0,-.009f),"claude"=>new Vector3(.009f,0,-.019f),
-                "glm"=>new Vector3(.002f,0,-.015f),"qwen"=>new Vector3(0,0,-.012f),
+                "gemini"=>new Vector3(.027f,0,-.015f),"xai"=>new Vector3(.012f,.009f,.012f),
+                "kimi"=>new Vector3(.006f,0,.015f),"claude"=>new Vector3(.009f,0,-.019f),
+                "glm"=>new Vector3(.002f,0,-.015f),"qwen"=>new Vector3(.006f,.006f,-.009f),
                 _=>new Vector3(.011f,0,-.004f)
             };
             if(side=="Left")offset.x*=-1;
             int armIndex=Array.IndexOf(bones,upper),foreIndex=Array.IndexOf(bones,fore);
+            int middle=bones.Length+(side=="Left"?0:1),clothFore=middle+2;
             for(int i=0;i<vertices.Length;i++){
                 var w=weights[i];
                 if(w.boneIndex0!=armIndex && w.boneIndex0!=foreIndex)continue;
@@ -101,25 +122,56 @@ namespace WhaleFocus
                 float fromElbow=Vector3.Dot(vertices[i]-e,onward);
                 float fade=FocusMotion.Ease(t,.040f,.123f)*(1-FocusMotion.Ease(fromElbow,.025f,d*.00074f));
                 vertices[i]+=fade*offset;
+                // Limit the overhanging folds on the flared cuffs. An offset panel
+                // should not become a long spike as the sleeve turns inside out.
+                if(id=="xai"||id=="gemini"||id=="kimi"){
+                    float f=FocusMotion.Ease(t,.088f,.172f);
+                    var axis=fromElbow<0?direction:onward;
+                    var radial=Vector3.ProjectOnPlane(vertices[i]-e,axis);
+                    float limit=Mathf.Lerp(.054f,.077f,FocusMotion.Ease(fromElbow,.04f,.148f));
+                    float extra=Mathf.Max(0,radial.magnitude-limit);
+                    vertices[i]-=radial.normalized*(extra*.87f*f);
+                }
+                if(Mathf.Abs(fromElbow)<.080f && t>.102f){
+                    float mix=1-FocusMotion.Ease(Mathf.Abs(fromElbow),.005f,.080f);
+                    int outer=fromElbow<0?armIndex:clothFore;
+                    weights[i]=mix>=.5f
+                        ?new BoneWeight{boneIndex0=middle,weight0=mix,boneIndex1=outer,weight1=1-mix}
+                        :new BoneWeight{boneIndex0=outer,weight0=1-mix,boneIndex1=middle,weight1=mix};
+                }else if(w.boneIndex0==foreIndex && fromElbow>0){
+                    float tip=FocusMotion.Ease(fromElbow,d*.00057f,d*.00087f);
+                    weights[i]=tip<.5f
+                        ?new BoneWeight{boneIndex0=clothFore,weight0=1-tip,boneIndex1=foreIndex,weight1=tip}
+                        :new BoneWeight{boneIndex0=foreIndex,weight0=tip,boneIndex1=clothFore,weight1=1-tip};
+                }
             }
             const int main=6,lower=7;
             int shoulder=(id=="openai"||id=="gemini"||id=="xai")?Skin:main;
             int end=id=="qwen"||id=="openai"?Skin:lower;
+            int elbowTone=id=="kimi"?lower:main;
             var lining=Section(side+" arm lining",upper,fore.localPosition,
                 (-32,1,shoulder,0),(-26,18,shoulder,0),(-15,30,shoulder,0),
                 (4,34,shoulder,0),(46,33,shoulder,0),(47,34,main,0),
                 (94,35,main,.5f),(l-65,35,main,.8f),(l-26,32,main,.4f),
-                (l,32,main,0),(l+16,27.8f,main,0),(l+27,17,main,0),(l+32,1,main,0));
+                (l,32,elbowTone,0),(l+16,27.8f,elbowTone,0),(l+27,17,elbowTone,0),(l+32,1,elbowTone,0));
+            float trim=id=="qwen"?.765f:.59f;
             var bottom=Section(side+" elbow lining",fore,hand.localPosition,
                 (-31,1,lower,0),(-26,17,lower,0),(-15,27,lower,0),(0,32,lower,0),
-                (40,34,lower,.6f),(d*.54f,31,lower,.4f),(d*.59f,29,end,0),
+                (40,34,lower,.6f),(d*(trim-.05f),31,lower,.4f),(d*trim,29,end,0),
                 (d-32,24,end,0),(d-4,22,end,0),(d+7,17,end,0),(d+12,1,end,0));
-            float width=id switch{"qwen"=>1,"kimi"=>.92f,"gemini"=>.89f,"xai"=>.90f,_=>.79f};
-            float cuff=id=="glm"?1.11f:id=="kimi"?1.06f:width*.88f;
+            float width=id switch{"qwen"=>1,"kimi"=>.85f,"gemini"=>.89f,"xai"=>.90f,_=>.79f};
+            float cuff=id=="glm"?1.11f:id=="kimi"?.78f:width*.88f;
             bottom.localScale=new Vector3(cuff,cuff,1);
             lining.localScale=new Vector3(width,width,1);
             var anchor=a+new Vector3(side=="Left"?.024f:-.024f,-.028f,id=="openai"?.036f:.023f);
+            var fold=new GameObject(side+" sleeve fold").transform;
+            fold.SetParent(upper,false);
+            fold.localPosition=fore.localPosition;
+            var drape=new GameObject(side+" sleeve drape").transform;
+            drape.SetParent(upper,false);
+            drape.localPosition=fore.localPosition;
             seams[side=="Left"?0:1]=new Seam{
+                fold=fold,drape=drape,axis=onward,
                 torso=Find("Shoulder").parent,upper=upper,elbow=fore,sleeve=lining,
                 socket=Find("Shoulder").parent.InverseTransformPoint(rig.TransformPoint(anchor)),length=l*.001f
             };

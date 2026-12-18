@@ -17,6 +17,7 @@ namespace WhaleFocus
         Texture2D tint;
         Hand left,right;
         internal Transform LeftPalm=>left?.Frame;
+        internal Transform RightPalm=>right?.Frame;
         CompanionMotion motion;
         void Start(){motion=GetComponent<CompanionMotion>();}
         void LateUpdate(){
@@ -30,12 +31,10 @@ namespace WhaleFocus
             if(left!=null)Destroy(left.mesh);
             if(right!=null)Destroy(right.mesh);
         }
-        internal void Relight(Color color){
-            if(skin)skin.SetColor("_EmissionColor",color);
-        }
+        internal void Relight(Color color,float day,float work)=>CastModel.Light(skin,color,day,work);
         internal void Build(string id,Transform rig,Transform[] bones,Vector3[] pos,BoneWeight[] weights,ref int[] triangles){
             Color tone=id switch {
-                "gemini"=>new Color(1,.80f,.79f),"kimi"=>new Color(1,.86f,.8f),
+                "gemini"=>new Color(1,.80f,.79f),"kimi"=>new Color(1,.917f,.908f),
                 "openai"=>new Color(.992f,.932f,.913f),_=>new Color(1,.898f,.85f)
             };
             // A small colour ramp for warm pads, knuckles and satin nail beds.
@@ -46,11 +45,7 @@ namespace WhaleFocus
                 tint.SetPixel(x,y,Color.Lerp(c,nail,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.38f,.72f,y/31f))));
             }
             tint.Apply(false,true);
-            skin=new Material(Shader.Find("Standard")??Shader.Find("Unlit/Texture")){name="Hands",mainTexture=tint};
-            if(skin.HasProperty("_Glossiness")){
-                skin.SetFloat("_Glossiness",.18f);
-                skin.EnableKeyword("_EMISSION");skin.SetTexture("_EmissionMap",tint);
-            }
+            skin=CastModel.Portrait("Hands",tint,.18f);
             left=new Hand(true,id,rig,bones,skin);
             right=new Hand(false,id,rig,bones,skin);
             var outside=new bool[pos.Length];
@@ -133,6 +128,27 @@ namespace WhaleFocus
                         if(d>-.06f)weights[i]=new BoneWeight{boneIndex0=fore,weight0=1};
                         if(off.sqrMagnitude<.043f*.043f)end=.006f;
                     }
+                    if(id=="kimi"||id=="xai"||id=="glm"||id=="claude"||id=="gemini"){
+                        // Turn the cut edge under the cuff in a ring. Bind cloth
+                        // to the forearm so the hand can rotate independently.
+                        if(d<-.082f)continue;
+                        float blend=FocusMotion.Ease(d,-.082f,-.029f);
+                        var centre=id switch{
+                            "kimi"=>dorsal*.012f,
+                            "xai"=>-radial*.015f-dorsal*.009f,
+                            "gemini"=>-radial*.008f+dorsal*.019f,
+                            _=>Vector3.zero
+                        };
+                        var off=align*(pos[i]-origin-forward*d-centre);
+                        float edge=FocusMotion.Ease(d,end-.024f,end);
+                        float reach=d-Mathf.Max(0,end+.008f)*blend;
+                        float radius=off.magnitude;
+                        var ring=off.normalized*Mathf.Lerp(Mathf.Min(.070f,radius),.018f,edge);
+                        pos[i]=Vector3.Lerp(pos[i],origin+armAxis*reach+ring,blend);
+                        if(d>-.048f)weights[i]=new BoneWeight{boneIndex0=fore,weight0=1};
+                        outside[i]=d>end;
+                        continue;
+                    }
                     if(d<end-.013f)continue;
                     outside[i]=d>end;
                     float shrink=FocusMotion.Ease(d,end-.013f,end);
@@ -147,7 +163,7 @@ namespace WhaleFocus
                 float keys=left?1:state.keys;
                 var strikes=left?state.leftPress:state.rightPress;
                 float mouse=left?0:work*(1-keys);
-                float hold=left?FocusMotion.Ease(rest.grasp,.55f,1):0;
+                float hold=left?FocusMotion.Ease(rest.grasp,.67f,1):0;
                 float brush=left?rest.brush:0;
                 float cheek=left&&m.Actor=="deepseek"?m.Gesture.hand:0;
                 float prop=left&&(m.Actor=="qwen"||m.Actor=="xai")?m.Gesture.hand:0;

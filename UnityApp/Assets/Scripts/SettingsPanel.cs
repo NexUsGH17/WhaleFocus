@@ -6,20 +6,24 @@ using WhaleFocus.Ai;
 namespace WhaleFocus
 {
     /// <summary>
-    /// 设置面板（Esc 开关）：专注/短休/长休分钟、每日目标、provider、API key。
+    /// 设置面板（Esc 开关）：专注/短休/长休分钟、每日目标、provider、API key、称呼。
     /// 保存即写存档 + KeyStore，并把新时长同步到 PomodoroCore（不重启）。
     /// 样式沿用 HudView：圆角 Sliced、1px 内描边、YaHei、1600×900 参考分辨率。
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
-        public const string ReleaseVersion = "0.9.2";
+        public const string ReleaseVersion = "0.9.3";
 
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;
         public WhaleFocusApp app;
 
-        public InputField focusField, shortField, longField, goalField, keyField;
+        public InputField focusField, shortField, longField, goalField, keyField, preferredNameField;
         public Dropdown providerDropdown;
+        ModelFields chat;
+        Text planHint;
+        bool editing;
+        readonly Dictionary<string, ModelChoice> drafts = new Dictionary<string, ModelChoice>();
         public Button saveBtn, closeBtn;
         public Toggle ambientToggle;
         public GameObject panelRoot;
@@ -76,7 +80,7 @@ namespace WhaleFocus
             var font = UiFont();
 
             var panel = MakeRect("Panel", root);
-            Place(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 546f));
+            Place(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 638f));
             var bg = panel.gameObject.AddComponent<Image>();
             bg.sprite = s_panel;
             bg.type = Image.Type.Sliced;
@@ -96,15 +100,21 @@ namespace WhaleFocus
             Stretch(status.rectTransform,279f,22f,32f,30f);
             Stretch(title.rectTransform, 32f, 22f, 32f, 30f);
 
-            // 6 行，行距 46，行高 36
+            // 行距 46，行高 36
             const float top0 = 70f, pitch = 46f;
             focusField = NumberRow(panel, font, "专注", top0 + pitch * 0, "分钟  1–180");
             shortField = NumberRow(panel, font, "短休息", top0 + pitch * 1, "分钟  1–60");
             longField = NumberRow(panel, font, "长休息", top0 + pitch * 2, "分钟  1–60");
             goalField = NumberRow(panel, font, "每日目标", top0 + pitch * 3, "个番茄  1–32");
 
-            RowLabel(panel, font, "陪伴模型", top0 + pitch * 4);
-            providerDropdown = MakeDropdown(panel, font, top0 + pitch * 4);
+            RowLabel(panel, font, "陪伴角色", top0 + pitch * 4);
+            providerDropdown = MakeDropdown(panel, font, top0 + pitch * 4, 180, 254);
+            foreach (var p in ProviderRegistry.All) providerDropdown.options.Add(new Dropdown.OptionData(p.displayName));
+            providerDropdown.SetValueWithoutNotify(0);
+            providerDropdown.RefreshShownValue();
+            providerDropdown.onValueChanged.AddListener(OnProviderChanged);
+            planHint = MakeLabel("ProviderHint", panel, font, 13, Dim, TextAnchor.MiddleLeft);
+            Stretch(planHint.rectTransform, 445, top0 + pitch * 4, 20, 36);
 
             RowLabel(panel, font, "API Key", top0 + pitch * 5);
             keyField = MakeInput(panel, font, "KeyField", new Vector2(180f, -(top0 + pitch * 5)), new Vector2(428f, 36f));
@@ -113,24 +123,42 @@ namespace WhaleFocus
             keyField.characterLimit = 4096;
             keyField.placeholder.GetComponent<Text>().text = "未设置";
 
-            RowLabel(panel, font, "画质与功耗", 354f);
+            float modelTop = top0 + pitch * 6;
+            RowLabel(panel, font, "对话模型", modelTop);
+            var effortLabel = MakeLabel("EffortLabel", panel, font, 15, Sub, TextAnchor.MiddleCenter);
+            Stretch(effortLabel.rectTransform, 410, modelTop, 142, 36);
+            effortLabel.text = "思考强度";
+            chat = new ModelFields(panel, font, "Chat", modelTop, 180, 226, 502, 106);
+            keyField.onValueChanged.AddListener(_ => ShowPlan());
+
+            float nameTop = top0 + pitch * 7;
+            RowLabel(panel, font, "怎么称呼你", nameTop);
+            preferredNameField = MakeInput(panel, font, "PreferredNameField",
+                new Vector2(180f, -nameTop), new Vector2(226f, 36f));
+            preferredNameField.characterLimit = UserAddress.Limit;
+            preferredNameField.placeholder.GetComponent<Text>().text = "留空使用“" + UserAddress.Default + "”";
+            var nameHint = MakeLabel("PreferredNameHint", panel, font, 13, Dim, TextAnchor.MiddleLeft);
+            Stretch(nameHint.rectTransform, 420, nameTop, 24, 36);
+            nameHint.text = "所有角色共用，随消息发给模型";
+
+            RowLabel(panel, font, "画质与功耗", 446f);
             var names=new[] { "节能", "均衡", "精致" };
             for (int i=0;i<profiles.Length;i++)
             {
                 int choice=i;
                 var btn=profiles[i]=MakeButton(panel,"Quality"+i,font,new Vector2(0,1),
-                    new Vector2(180+146*i,-354),new Vector2(136,36),FieldBg,out var text);
+                    new Vector2(180+146*i,-446),new Vector2(136,36),FieldBg,out var text);
                 text.text=names[i]; text.fontSize=15;
                 btn.onClick.AddListener(()=>SelectQuality(choice));
             }
             qualityHint=MakeLabel("QualityHint",panel,font,13,Dim,TextAnchor.MiddleLeft);
-            Stretch(qualityHint.rectTransform,180,393,24,22);
+            Stretch(qualityHint.rectTransform,180,485,24,22);
             SelectQuality(DesktopQuality.Level);
             var ambientNote=MakeLabel("AmbientNote",panel,font,13,Dim,TextAnchor.MiddleLeft);
-            Stretch(ambientNote.rectTransform,217,427,228,30);
+            Stretch(ambientNote.rectTransform,217,519,228,30);
             ambientNote.text="雨声与底噪  ·  F9 置顶";
             BuildAbout(root, panel, font);
-            var credit=MakeButton(panel,"Credits",font,new Vector2(0,1),new Vector2(492,-424),
+            var credit=MakeButton(panel,"Credits",font,new Vector2(0,1),new Vector2(492,-516),
                 new Vector2(116,36),FieldBg,out var creditText);
             creditText.text="制作与署名";
             creditText.fontSize=15;
@@ -141,12 +169,12 @@ namespace WhaleFocus
                 else status.text="请查看随包的 CREDITS.txt";
             });
             var note=MakeLabel("Privacy",panel,font,13,Sub,TextAnchor.MiddleLeft);
-            Stretch(note.rectTransform,32,480,342,42);
+            Stretch(note.rectTransform,32,572,342,42);
             note.text="本地陪伴免费，模型按服务商计费。\n联网天气可在左上角单独开启。";
-            RowLabel(panel, font, "环境音", 424f);
+            RowLabel(panel, font, "环境音", 516f);
             var switchRect = MakeRect("AmbientToggle", panel);
             Place(switchRect, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(180f, -430f), new Vector2(24f, 24f));
+                new Vector2(180f, -522f), new Vector2(24f, 24f));
             var switchBg = switchRect.gameObject.AddComponent<Image>();
             switchBg.sprite = s_panel;
             switchBg.type = Image.Type.Sliced;
@@ -248,13 +276,14 @@ namespace WhaleFocus
             return f;
         }
 
-        Dropdown MakeDropdown(RectTransform panel, Font font, float top)
+        internal static Dropdown MakeDropdown(RectTransform panel, Font font, float top, float left, float width)
         {
+            PanelSprite();
             var res = new DefaultControls.Resources { standard = s_panel, background = s_panel, inputField = s_panel, checkmark = null };
             var go = DefaultControls.CreateDropdown(res);
             var rt = (RectTransform)go.transform;
             rt.SetParent(panel, false);
-            Place(rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -top), new Vector2(300f, 36f));
+            Place(rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(left, -top), new Vector2(width, 36f));
 
             var dd = go.GetComponent<Dropdown>();
             var bg = go.GetComponent<Image>();
@@ -307,10 +336,6 @@ namespace WhaleFocus
             if (content != null) content.sizeDelta = new Vector2(content.sizeDelta.x, 32f);
 
             dd.options.Clear();
-            foreach (var p in ProviderRegistry.All) dd.options.Add(new Dropdown.OptionData(p.displayName));
-            dd.SetValueWithoutNotify(0);
-            dd.RefreshShownValue();
-            dd.onValueChanged.AddListener(OnProviderChanged);
             return dd;
         }
 
@@ -332,7 +357,7 @@ namespace WhaleFocus
 
         void BuildAbout(RectTransform root, RectTransform panel, Font font)
         {
-            var open = MakeButton(panel, "About", font, Vector2.up, new Vector2(416, -424),
+            var open = MakeButton(panel, "About", font, Vector2.up, new Vector2(416, -516),
                 new Vector2(68, 36), FieldBg, out var label);
             label.text = "关于";
             label.fontSize = 15;
@@ -400,6 +425,7 @@ namespace WhaleFocus
             open.onClick.AddListener(() =>
             {
                 if (providerDropdown != null) providerDropdown.Hide();
+                chat.Hide();
                 panelRoot.SetActive(false);
                 aboutRoot.SetActive(true);
                 aboutRoot.transform.SetAsLastSibling();
@@ -438,6 +464,9 @@ namespace WhaleFocus
         public void Close()
         {
             if (providerDropdown != null) providerDropdown.Hide();
+            chat.Hide();
+            editing = false;
+            drafts.Clear();
             aboutRoot.SetActive(false);
             pendingKeys.Clear();
             keyField.text="";
@@ -455,19 +484,44 @@ namespace WhaleFocus
             shortField.text = d.shortBreakMinutes.ToString();
             longField.text = d.longBreakMinutes.ToString();
             goalField.text = d.dailyGoal.ToString();
+            preferredNameField.text = UserAddress.Normalize(d.preferredName);
             pendingKeys.Clear();
-            if (store != null && !string.IsNullOrEmpty(d.providerId)) SelectProvider(d.providerId);
+            drafts.Clear();
+            editing = false;
+            if (store != null && ProviderRegistry.Find(d.providerId) != null) SelectProvider(d.providerId);
             else SelectProvider(currentProvider);
+            editing = true;
         }
 
         /// <summary>按注册顺序选中某个 provider，并载入它的 key。</summary>
         public void SelectProvider(int index)
         {
             index = Mathf.Clamp(index, 0, ProviderRegistry.All.Count - 1);
+            if (editing) CaptureDraft();
             providerDropdown.SetValueWithoutNotify(index);
             providerDropdown.RefreshShownValue();
             currentProvider = index;
-            keyField.text = KeyFor(ProviderRegistry.All[index].id);
+            keyField.text = KeyFor(CurrentProviderId);
+            if (!drafts.TryGetValue(CurrentProviderId, out var choice))
+                choice = ModelChoice.Read(store?.Data?.models, ProviderRegistry.All[index]);
+            chat.Bind(CurrentProviderId, choice.chatModel, choice.chatEffort);
+            ShowPlan();
+        }
+
+        void ShowPlan()
+        {
+            bool plan = CurrentProviderId == "qwen" && keyField.text.Trim().StartsWith("sk-sp-", System.StringComparison.Ordinal);
+            planHint.text = plan ? "Token Plan · 仅限 Agent" : "聊天与 Agent 共用密钥";
+            chat.Enable(!plan);
+        }
+
+        void CaptureDraft()
+        {
+            pendingKeys[CurrentProviderId] = (keyField.text ?? "").Trim();
+            var choice = ModelChoice.Read(store?.Data?.models, ProviderRegistry.All[currentProvider]);
+            choice.chatModel = chat.Model;
+            choice.chatEffort = chat.Effort;
+            drafts[CurrentProviderId] = choice;
         }
 
         public void SelectProvider(string id)
@@ -481,7 +535,6 @@ namespace WhaleFocus
         void OnProviderChanged(int index)
         {
             // 切走前把正在编辑的 key 暂存，切回来还在；保存时一并写入
-            pendingKeys[CurrentProviderId] = keyField.text;
             SelectProvider(index);
             // WO-040：选中即预览主题色；不保存直接关闭会回到存档里的 provider
             UiTheme.SetProvider(CurrentProviderId);
@@ -507,27 +560,54 @@ namespace WhaleFocus
             int lb = Parse(longField, 1, 60, Defaults.longBreakMinutes);
             int goal = Parse(goalField, 1, 32, Defaults.dailyGoal);
 
+            string preferredName = UserAddress.Normalize(preferredNameField.text);
             string currentKey = (keyField.text ?? "").Trim();
+            CaptureDraft();
+            foreach (var pair in pendingKeys)
+            {
+                if (ModelCatalog.Matches(pair.Key, pair.Value)) continue;
+                status.text = ProviderRegistry.Find(pair.Key).displayName + " 的密钥与服务不匹配，请检查";
+                return false;
+            }
+            var priorKeys = new Dictionary<string, string>();
             if(keyStore!=null){
-                pendingKeys[CurrentProviderId]=currentKey;
+                foreach (var id in pendingKeys.Keys) priorKeys[id] = keyStore.Get(id);
                 try{keyStore.Apply(pendingKeys);}
                 catch(System.Exception){
                     status.text=keyStore.ReadFailed?"密钥文件不可读，未覆盖。请检查 Windows 账户":"密钥保存失败，请检查账户和磁盘空间";
                     return false;
                 }
-                pendingKeys.Clear();
             }
             if(store!=null){
                 var d=store.Data;
-                var old=(d.focusMinutes,d.shortBreakMinutes,d.longBreakMinutes,d.dailyGoal,d.providerId);
+                var old=(d.focusMinutes,d.shortBreakMinutes,d.longBreakMinutes,d.dailyGoal,d.providerId,d.preferredName);
                 d.focusMinutes=focus;d.shortBreakMinutes=sb;d.longBreakMinutes=lb;
                 d.dailyGoal=goal;d.providerId=CurrentProviderId;
+                d.preferredName=preferredName;
+                var previousModels = d.models;
+                d.models = new List<ModelChoice>(previousModels ?? new List<ModelChoice>());
+                foreach (var choice in drafts.Values)
+                {
+                    var saved = ModelChoice.Read(previousModels, ProviderRegistry.Find(choice.providerId));
+                    saved.chatModel = choice.chatModel;
+                    saved.chatEffort = choice.chatEffort;
+                    saved.Put(d.models);
+                }
                 if(!store.TrySave()){
-                    (d.focusMinutes,d.shortBreakMinutes,d.longBreakMinutes,d.dailyGoal,d.providerId)=old;
-                    status.text="计时设置未保存，请检查磁盘空间和写入权限";
+                    d.models = previousModels;
+                    (d.focusMinutes,d.shortBreakMinutes,d.longBreakMinutes,d.dailyGoal,d.providerId,d.preferredName)=old;
+                    try { keyStore?.Apply(priorKeys); }
+                    catch (System.Exception) { status.text="设置写入失败，请重新核对已保存的密钥"; return false; }
+                    status.text="设置未保存，请检查磁盘空间和写入权限";
                     return false;
                 }
             }
+
+            pendingKeys.Clear();
+            drafts.Clear();
+            // The name was saved independently of quality and provider changes.
+            if (app != null && app.ai != null) app.ai.SetPreferredName(preferredName);
+            preferredNameField.text = preferredName;
 
             try { DesktopQuality.Set(quality); }
             catch(PlayerPrefsException){status.text="画质偏好保存失败，请检查系统权限";return false;}
@@ -536,8 +616,9 @@ namespace WhaleFocus
             {
                 var pc = ProviderRegistry.All[currentProvider];
                 var cfg = app.config;
-                bool changed = cfg == null || cfg.model != pc.model || cfg.baseUrl != pc.baseUrl || cfg.apiKey != currentKey;
+                bool changed = cfg == null || cfg.providerId != pc.id || cfg.baseUrl != pc.baseUrl || cfg.apiKey != currentKey;
                 if (changed) app.ApplyProvider(pc, currentKey);
+                else ModelChoice.Read(store?.Data?.models, pc).Apply(cfg);
             }
             UiTheme.SetProvider(CurrentProviderId);
 

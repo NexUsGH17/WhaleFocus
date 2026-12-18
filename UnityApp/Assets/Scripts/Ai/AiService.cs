@@ -49,6 +49,19 @@ namespace WhaleFocus.Ai
         DateTime openingUntil;
         internal Func<string,bool> LocalControl;
         public string CharacterId {get;private set;}
+        public string PreferredName { get; private set; } = UserAddress.Default;
+
+        public void SetPreferredName(string value)
+        {
+            string name = UserAddress.Normalize(value);
+            if (PreferredName == name) return;
+            PreferredName = name;
+            // Refresh the system message only. Keep history, drafts, retries and
+            // in-flight responses intact, including on a name-only settings save.
+            if (session != null)
+                session.SystemPrompt = Initiative.PersonaPrompt(PersonaTable.Find(CharacterId), PreferredName);
+        }
+
         public string CharacterScope {get;private set;}
         public event Action<string> CompletedUserTurn;
         public void RememberOpening(string text) { opening=text; openingUntil=DateTime.UtcNow.AddMinutes(30); }
@@ -84,14 +97,15 @@ namespace WhaleFocus.Ai
         }
 
         /// <summary>换 provider = 换人：就地改 config（transport 共用同一份），按协议换实例，清空对话。</summary>
-        public void ApplyProvider(ProviderConfig pc, string apiKey)
+        public void ApplyProvider(ProviderConfig pc, string apiKey, string preferredName = null, ModelChoice choice = null)
         {
             if (pc == null) return;
             Invalidate();
             if (config == null) config = new ChatConfig();
             config.baseUrl = pc.baseUrl;
-            config.model = pc.model;
-            config.apiKey = apiKey ?? "";
+            (choice ?? ModelChoice.Read(null, pc)).Apply(config);
+            config.apiKey = ModelCatalog.Matches(pc.id, apiKey) ? apiKey ?? "" : "";
+            config.timeoutSeconds = 75;
 
             switch (pc.protocol)
             {
@@ -102,8 +116,9 @@ namespace WhaleFocus.Ai
 
             var persona = PersonaTable.Find(pc.personaId);
             CharacterId=pc.personaId;
-            CharacterScope=pc.id+"|"+pc.personaId+"|"+pc.baseUrl+"|"+pc.model;
-            string prompt=Initiative.PersonaPrompt(persona);
+            CharacterScope=pc.id+"|"+pc.personaId+"|"+pc.baseUrl+"|"+(pc.memoryModel ?? pc.model);
+            if (preferredName != null) PreferredName = UserAddress.Normalize(preferredName);
+            string prompt=Initiative.PersonaPrompt(persona, PreferredName);
             if (session == null) session = new ChatSession(prompt);
             else { session.Clear(); session.SystemPrompt = prompt; }
             lastUser = opening = null;
@@ -118,6 +133,7 @@ namespace WhaleFocus.Ai
             // 面板已经把用户气泡加上了，下面每条拒绝都必须给可见反馈，不能静默
             if (Busy) { Fail("上一句还在回复中，稍等一下再发"); return; }
             if (!Ready()) { Fail("AI 未配置：缺少 provider / transport / 会话"); return; }
+            if (config.IsPlan) { Fail("千问 Token Plan 仅用于交互式 Agent。聊天请填写百炼按量密钥。"); return; }
             UserSpoke?.Invoke();
             if (string.IsNullOrEmpty(config.apiKey)) { Fail("还没填 API Key：在设置里选模型并填写密钥"); return; }
             lastUser = text;

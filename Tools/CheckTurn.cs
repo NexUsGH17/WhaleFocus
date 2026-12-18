@@ -6,7 +6,37 @@ class CheckTurn
     static void Main(){
         foreach(int fps in new[]{24,30,48,60,120,144}){
             var m=new FocusMotion();
+            Check(!m.HoldDesk(.1f,false,true));
+            m.Snap(true);
+            Check(!m.HoldDesk(.1f,true,false));
+            Check(m.HoldDesk(1,false,true));
+            Check(!m.HoldDesk(16,false,true));
+            m.HoldDesk(.1f,true,false);
+            Check(!m.HoldDesk(.1f,false,false));
+            Check(!m.HoldDesk(.1f,false,true));
+            m.Snap(false);
             float dt=1f/fps;
+            for(int actor=0;actor<8;actor++){
+                var phrase=new DeskPhrase();
+                int cycles=0;
+                bool held=false;
+                for(int frame=0;frame<fps*62;frame++){
+                    float beforeTime=phrase.Time,keys=phrase.Keys;
+                    phrase.Step(dt,actor,true,true);
+                    Check(phrase.Activity>=0 && phrase.Activity<=1 && phrase.Rest>=0 && phrase.Rest<=1);
+                    Check(Math.Abs(phrase.Keys-keys)<2.4f*dt);
+                    if(phrase.Time<beforeTime)cycles++;
+                    if(phrase.Keys==1 && !held){
+                        held=true;
+                        float at=phrase.Time;
+                        for(int j=0;j<fps*2;j++)phrase.Step(dt,actor,true,false);
+                        Check(phrase.Time==at && phrase.Activity==0 && phrase.Rest==1 && phrase.Keys==1);
+                    }
+                }
+                Check(cycles>=2 && held);
+                phrase.Step(dt,actor,false,false);
+                Check(phrase.Time==0 && phrase.Keys==0 && phrase.Rest==0);
+            }
             float maxYaw=0,maxTravel=0;
             int frames=0;
             for(int i=0;i<fps*2;i++){

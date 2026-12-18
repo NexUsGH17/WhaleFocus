@@ -114,7 +114,7 @@ namespace WhaleFocus
             if (b.canvas != null)
                 StatsPanel.Create(b.canvas.transform, b.app.store);
             if (b.hud && b.ai) b.hud.bindCompanion?.Invoke(b.ai,b.app.Core);
-            if (b.hud && b.ai) b.hud.BuildAgent(b.ai);
+            if (b.hud && b.ai) b.hud.BuildAgent(b.ai, b.app);
             if (b.hud && Application.isPlaying) b.hud.BuildCast(b,cfg);
             b.root.AddComponent<BeastScene>().Initialize(b, cfg);
             return b;
@@ -1823,7 +1823,7 @@ namespace WhaleFocus
             var chatCfg = new ChatConfig();
             ai.panel = chat;
             ai.config = chatCfg;
-            ai.transport = new UnityChatTransport(chatCfg);
+            ai.transport = new UnityChatTransport(75);
             ai.Bind();
             b.ai = ai;
 

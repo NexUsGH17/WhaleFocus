@@ -5,8 +5,38 @@ using WhaleFocus;
 class CheckGestures
 {
     static void Require(bool valid,string msg){if(!valid)throw new Exception(msg);}
+    static void CheckCup(float dt,float stop,bool speaking)
+    {
+        var routine=new CastGesture();
+        bool sip=false;
+        for(int frame=0;frame< (15+stop)/dt;frame++){
+            routine.RestStep(dt,true,false);
+            var r=routine.Rest;
+            Require(r.lift==0 || r.grasp==1,"grip before lifting");
+            Require(r.sip==0 || r.lift>.86f,"early sip");
+            sip|=r.sip>.999f;
+        }
+        if(stop>=4)Require(sip,"missing sip");
+        // Include an interruption lasting only a single tick. A brief reply
+        // must not restart the lift or resume an interrupted hold.
+        for(int i=0;i<1f/dt;i++){
+            var before=routine.Rest;
+            routine.RestStep(dt,speaking,speaking && i==0);
+            var r=routine.Rest;
+            Require(r.lift==0 || r.grasp==1,"dropped cup");
+            Require(r.lift<=before.lift+.0001f && r.grasp<=before.grasp+.0001f,"reversed return");
+            Require(before.lift-r.lift<=3.17f*dt && before.grasp-r.grasp<=3.72f*dt,"snap on interruption");
+        }
+        Require(!routine.Rest.HandsBusy,"did not release desk");
+    }
+
     static void Main()
     {
+        foreach(float dt in new[]{1f/24,1f/60,1f/144})
+            foreach(float t in new[]{.68f,1.58f,2.45f,3.7f,4.2f,5.38f,6.74f,7.35f,8.5f}){
+                CheckCup(dt,t,true);
+                CheckCup(dt,t,false);
+            }
         foreach(var id in "deepseek openai claude glm kimi qwen gemini xai".Split(' ')){
             foreach(float dt in new[]{1f/24,1f/60,1f/144}){
                 var routine=new CastGesture();
