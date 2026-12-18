@@ -4,7 +4,15 @@
 
 ## 1. 代码
 
-`Assets/Scripts/`、`Tools/`、构建脚本等全部源码：见 `LICENSE`（MIT）。
+WhaleFocus 自有源码采用 [MIT 许可证](LICENSE)，允许修改、再分发和商用。复制或分发源码、编译后的程序或其中的实质性部分时，请随附完整的 MIT 许可证，保留其中的版权声明和许可声明。无需公开你的改动。
+
+在项目说明或「关于」中致谢时，可以使用以下署名。
+
+> WhaleFocus — SoARCu9‘U7_N'A · Ucore 优可工作室 · WhaleFocus contributors
+
+展示位置由你选择。上述示例不增加 MIT 条款，也不能代替许可证原文。
+
+适用范围包括 `UnityApp/Assets/Scripts/`、`UnityApp/Assets/Editor/`、`Tools/` 等目录中本项目原创的代码。第三方代码遵循各自的许可。角色设计、模型、贴图、场景及其他素材不在这份 MIT 许可范围内，具体来源和条件见 [项目署名](CREDITS.md) 与 [素材来源](docs/ASSET-SOURCES.md)。
 
 ## 2. 美术素材
 

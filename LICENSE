@@ -1,5 +1,6 @@
 MIT License
 
+Copyright (c) 2026 SoARCu9‘U7_N'A, Ucore 优可工作室
 Copyright (c) 2026 WhaleFocus contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,8 +20,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-注：本许可仅覆盖代码。Assets/Art/ 下的美术素材适用 LICENSE-ASSETS.md 中的
-CC BY-NC-SA 4.0，不受 MIT 约束。

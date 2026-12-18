@@ -77,7 +77,9 @@ https://ipwho.is/  ·  https://freeipapi.com/
 程序与组件
 ----------
 
-WhaleFocus contributors 的项目代码采用 MIT 许可，详见 LICENSE。
+WhaleFocus 自有代码采用 MIT 许可，详见随附的 LICENSE。
+代码署名    WhaleFocus — SoARCu9‘U7_N'A · Ucore 优可工作室 · WhaleFocus contributors
+复制或分发本软件或其实质性部分时，请保留 LICENSE 中的版权和许可声明。
 引擎及运行组件包括 Unity、Mono、Unity UI 和 TextMesh Pro。引擎、第三方组件、
 模型、图像、品牌名称及标识分别归相应权利人。代码许可不改变各素材的许可。
 感谢各位原作者、工具作者和测试者。
