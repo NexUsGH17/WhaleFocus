@@ -12,7 +12,7 @@ namespace WhaleFocus
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
-        public const string ReleaseVersion = "0.9.1";
+        public const string ReleaseVersion = "0.9.2";
 
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;
@@ -322,7 +322,11 @@ namespace WhaleFocus
             if (Application.isPlaying && Input.GetKeyDown(KeyCode.Escape))
             {
                 if (InAbout) BackToSettings();
-                else if (IsShown) Close(); else if (!HudView.IsTyping()) Open();
+                else if (IsShown) Close();
+                else if (!HudView.IsTyping() && !StatsPanel.IsOpen && !TodoPanel.IsOpen) {
+                    var hud=GetComponentInParent<HudView>();
+                    if (!hud || !hud.DismissRoomLayer()) Open();
+                }
             }
         }
 

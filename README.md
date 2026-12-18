@@ -1,10 +1,16 @@
-# WhaleFocus 0.9.1
+# WhaleFocus 0.9.2
 
 WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
 
-**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.1/WhaleFocus-0.9.1-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.1)
+**[下载 Windows x64 版（ZIP，约 224 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.2/WhaleFocus-0.9.2-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.2)
 
 完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
+
+## 桌面音乐
+
+在支持 Windows 系统媒体控件（SMTC）的客户端里开始播放，再点左上角「音乐」或桌上的耳机。点播放器左下角可以切换音源。切歌、跳转和曲目信息由客户端提供，部分版本需要先在播放器设置中启用系统媒体控件。
+
+按 F3 隐藏或恢复界面。隐藏时仍可以点耳机，按 Esc 收起播放器。关闭音乐面板后原客户端继续播放，WhaleFocus 停止读取曲目信息。
 
 ## 打开工程
 
@@ -29,7 +35,10 @@ $project = (Resolve-Path .\UnityApp).Path
 & $editor -batchmode -quit -projectPath $project -executeMethod BuildPlayer.Run -logFile "$PWD\unity-build.log" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "请检查 unity-build.log" }
 .\Tools\BuildVoice.ps1
+.\Tools\BuildMusic.ps1
 ```
+
+在 Windows 交互式桌面上，可运行 `.\Tools\BuildMusic.ps1 -Check` 检查媒体控制。测试会短暂创建一个静音媒体会话。
 
 输出文件为 `Build/WhaleFocus.exe`。需要生成配布包时，请先检查 `Tools/PackageBeta.ps1` 所列依赖。打包脚本会读取 Modern Office 自带的 Readme.txt。
 
@@ -41,7 +50,7 @@ if ($LASTEXITCODE -ne 0) { throw "请检查 unity-build.log" }
 | `UnityApp/Assets/Scripts/Ai` | 本地陪伴、在线模型和项目助手 |
 | `UnityApp/Assets/StreamingAssets/Cast` | 八个角色的运行时数据 |
 | `UnityApp/Assets/Editor` | Unity 场景生成、构建与编辑器测试 |
-| `Tools` | 检查脚本、语音辅助、模型处理和打包工具 |
+| `Tools` | 检查脚本、语音与音乐辅助、模型处理和打包工具 |
 | `Prototype` | 早期网页原型 |
 
 这是当前版本的源码快照。原始美术工程、旧版角色文件、个人设置、历史开发日志和视频配音工具均未收录。部分早期美术处理脚本依赖本地原始文件和路径。在线模型密钥应在程序中自行配置，请勿提交到仓库。

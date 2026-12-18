@@ -12,6 +12,8 @@ namespace WhaleFocus
             var strip=(RectTransform)transform.Find("RoomControls");
             var font=UiFont();
             BuildWeatherMenu(strip,font);
+            BuildMusicMenu(strip,font);
+            BindHeadphones(scene);
             var button=MakeButton(strip,"Appearance",font,413,8,78,38,UiTheme.Track,null,out var caption,14);
             var menu=appearanceMenu=MakeRect("CastMenu",strip);
             At(menu,146,62,352,318);
@@ -55,7 +57,7 @@ namespace WhaleFocus
                 pick.onClick.AddListener(()=>Switch(CastModel.Ids[k],true));
             }
             var fade=MakeButton(menu,"Immersion",font,12,268,327,36,UiTheme.Track,null,out var fadeLabel,14);
-            void DescribeFade()=>fadeLabel.text=immersive?"沉浸模式  开  ·  静止 5 秒后淡化":"沉浸模式  关  ·  保持面板可见";
+            void DescribeFade()=>fadeLabel.text=immersive?"沉浸模式  开  ·  静止 5 秒后隐藏":"沉浸模式  关  ·  保持面板可见";
             DescribeFade();
             fade.onClick.AddListener(()=>{
                 immersive=!immersive;

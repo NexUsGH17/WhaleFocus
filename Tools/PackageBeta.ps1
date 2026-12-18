@@ -9,7 +9,7 @@ $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 if(!$BuildDir){$BuildDir=Join-Path $repo 'Build'}
 $BuildDir=(Resolve-Path -LiteralPath $BuildDir).Path
-$prefix='WhaleFocus-0.9.1'
+$prefix='WhaleFocus-0.9.2'
 $name="$prefix-Windows-x64.zip"
 $job=New-Item -ItemType Directory -Path (Join-Path $WorkDirectory ('distribution-'+[guid]::NewGuid().ToString('N')))
 $stage=(New-Item -ItemType Directory -Path (Join-Path $job.FullName $prefix)).FullName
@@ -22,6 +22,7 @@ foreach($entry in 'WhaleFocus.exe','UnityPlayer.dll','UnityCrashHandler64.exe','
     Copy-Item -LiteralPath (Join-Path $BuildDir $entry) -Destination $stage -Recurse
 }
 & "$PSScriptRoot\BuildVoice.ps1" -OutputDirectory $stage
+& "$PSScriptRoot\BuildMusic.ps1" -OutputDirectory $stage
 foreach($doc in 'CREDITS','README'){
     $body=[IO.File]::ReadAllText("$repo\docs\BETA-$doc.txt")
     [IO.File]::WriteAllText("$stage\$doc.txt",($body -replace '\r?\n',[Environment]::NewLine),$utf8)

@@ -109,7 +109,7 @@ namespace WhaleFocus
             Refresh(true);
         }
 
-        void OnDestroy() { UiTheme.Changed -= OnThemeChanged; }
+        void OnDestroy() { DisconnectMusic(); UiTheme.Changed -= OnThemeChanged; }
 
         /// <summary>WO-040：普通 Graphic 由 UiTheme 统一重着色；这里补烘焙贴图、富文本和动态色。</summary>
         void OnThemeChanged()
@@ -189,7 +189,7 @@ namespace WhaleFocus
             dateText = At(MakeLabel("Date", card, font, 12, UiTheme.Secondary, TextAnchor.MiddleRight), ColW - Pad - 120f, 31f, 120f, 18f);
             weather = card.gameObject.AddComponent<WeatherView>();
             weather.Initialize(sub, ic);
-            FitWeatherText(sub); WeatherLink(card);
+            FitPanelText(sub); WeatherLink(card);
         }
 
         /// <summary>番茄钟主卡。</summary>
@@ -349,7 +349,7 @@ namespace WhaleFocus
             qsBreak.onValueChanged.AddListener(_=>breakEdited=true);
             qsTask.onValueChanged.AddListener(_=>taskEdited=true);
             var city=Field("CityField","地点与天气 · 点击修改",col2,102f);
-            FitWeatherText(city); WeatherLink((RectTransform)city.transform.parent);
+            FitPanelText(city); WeatherLink((RectTransform)city.transform.parent);
             weather.BindCity(city);
 
             var save=MakeButton(card,"SaveQuick",font,Pad,160f,colW,36f,UiTheme.ButtonBg,UiTheme.CardEdge,out var st,13);
@@ -390,21 +390,62 @@ namespace WhaleFocus
         float stillFor, visibility=1;
         Vector3 lastPointer;
         CanvasGroup stripFade;
+        CanvasGroup chatFade;
+        bool cleanRoom;
+        bool MenuOpen => (musicMenu && musicMenu.gameObject.activeSelf) ||
+            (weatherMenu && weatherMenu.gameObject.activeSelf) ||
+            (appearanceMenu && appearanceMenu.gameObject.activeSelf) ||
+            (timerMenu && timerMenu.gameObject.activeSelf) ||
+            (companionMenu && companionMenu.gameObject.activeSelf);
+
+        // Esc dismisses the player first, then leaves the clean room. A single
+        // owner in SettingsPanel prevents opening settings on that same key.
+        internal bool DismissRoomLayer()
+        {
+            if (MenuOpen) { ClosePopups(); return true; }
+            if (!cleanRoom) return false;
+            ToggleCleanRoom();
+            return true;
+        }
+
+        void ToggleCleanRoom()
+        {
+            bool hide=!cleanRoom && !atHeadphones;
+            ClosePopups();
+            cleanRoom=hide;
+            stillFor=0;
+            SetRoomVisibility(hide?0:1);
+        }
+
+        void SetRoomVisibility(float value)
+        {
+            visibility=value;
+            void Show(CanvasGroup group,float alpha) {
+                if (!group) return;
+                group.alpha=alpha;
+                group.interactable=group.blocksRaycasts=alpha>.05f;
+            }
+            Show(stripFade,value);
+            Show(chatFade,value);
+            foreach(var group in details) Show(group,expanded?value:0);
+        }
+
         void UpdateImmersion()
         {
             if(!stripFade)return;
+            bool busy=SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || Ai.ProjectAgent.Open || IsTyping();
+            if (busy) {
+                cleanRoom=false;
+                if (atHeadphones) CloseMusic();
+            }
             var pointer=Input.mousePosition;
             bool awake=!immersive || pointer!=lastPointer || Input.anyKey || Input.mouseScrollDelta.sqrMagnitude>0
-                || (weatherMenu && weatherMenu.gameObject.activeSelf) || (appearanceMenu && appearanceMenu.gameObject.activeSelf) || timerMenu.gameObject.activeSelf
-                || companionMenu.gameObject.activeSelf || SettingsPanel.IsOpen || StatsPanel.IsOpen
-                || TodoPanel.IsOpen || Ai.ProjectAgent.Open || IsTyping();
+                || MenuOpen || busy;
             lastPointer=pointer;
             stillFor=awake?0:stillFor+Time.unscaledDeltaTime;
-            float next=stillFor<5?1:Mathf.MoveTowards(visibility,.13f,Time.unscaledDeltaTime*.95f);
-            if(visibility==next)return;
-            visibility=next;
-            stripFade.alpha=Mathf.Lerp(.24f,1,visibility);
-            if(expanded)foreach(var group in details)group.alpha=visibility;
+            float next=cleanRoom || atHeadphones ? 0 : stillFor<5 ? 1 :
+                Mathf.MoveTowards(visibility,0,Time.unscaledDeltaTime*1.4f);
+            if(visibility!=next)SetRoomVisibility(next);
         }
 
         const string PanelPreference = "room.expanded";
@@ -420,6 +461,7 @@ namespace WhaleFocus
         internal void PositionChat(RectTransform chat)
         {
             chatRoot=chat;
+            if (!chat.TryGetComponent(out chatFade)) chatFade=chat.gameObject.AddComponent<CanvasGroup>();
             chat.anchoredPosition=new Vector2(Edge,Edge+(expanded ? IntroH+Gap : 0));
         }
 
@@ -475,7 +517,7 @@ namespace WhaleFocus
             preview.resizeTextForBestFit=true;preview.resizeTextMinSize=10;preview.resizeTextMaxSize=12;
             var background=MakeButton(menu,"Background",font,10,366,314,36,UiTheme.Track,null,out var backgroundText,13);
             BuildTimerMenu(strip,font);
-            companion.onClick.AddListener(()=>{if(weatherMenu)weatherMenu.gameObject.SetActive(false);if(appearanceMenu)appearanceMenu.gameObject.SetActive(false);timerMenu.gameObject.SetActive(false);menu.gameObject.SetActive(!menu.gameObject.activeSelf);});
+            companion.onClick.AddListener(()=>{CloseMusic();if(weatherMenu)weatherMenu.gameObject.SetActive(false);if(appearanceMenu)appearanceMenu.gameObject.SetActive(false);timerMenu.gameObject.SetActive(false);menu.gameObject.SetActive(!menu.gameObject.activeSelf);});
             bindCompanion=(service,timer)=>{
                 var mode=gameObject.AddComponent<Ai.CompanionMode>();
                 mode.Bind(service,this,timer,live,voice,mic,info);
@@ -541,6 +583,7 @@ namespace WhaleFocus
 
         internal void ClosePopups(bool keepTimer=false)
         {
+            CloseMusic();
             if(weatherMenu){weather.CancelSearch();weatherMenu.gameObject.SetActive(false);}
             if(appearanceMenu)appearanceMenu.gameObject.SetActive(false);
             if(!keepTimer && timerMenu)timerMenu.gameObject.SetActive(false);
@@ -561,11 +604,7 @@ namespace WhaleFocus
 
         void SetDetails()
         {
-            foreach(var group in details)
-            {
-                group.alpha=expanded ? visibility : 0;
-                group.interactable=group.blocksRaycasts=expanded;
-            }
+            SetRoomVisibility(visibility);
             // The 3D camera already grades the room. Only deepen the second
             // vignette when text panels need the additional contrast.
             SyncVignette();
@@ -634,6 +673,7 @@ namespace WhaleFocus
                     ShowNotice(storageWarning?"进度未保存，请检查磁盘空间":"进度已重新保存");
                 }
             }
+            UpdateMusic();
             UpdateImmersion();
             UpdateClock(false);
             if (core == null) return;
@@ -649,10 +689,14 @@ namespace WhaleFocus
             if (Application.isPlaying)
             {
                 if ((Ai.ProjectAgent.Open && !Ai.ProjectAgent.AtDesk) || SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || IsTyping()) return;
-                if(Input.GetKeyDown(KeyCode.Escape))ClosePopups();
+                if (Ai.ProjectAgent.AtDesk && Input.GetKeyDown(KeyCode.Escape)) ClosePopups();
                 if(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)||Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt))return;
                 if (Input.GetKeyDown(KeyCode.Space)) PressPrimary();
-                if (Input.GetKeyDown(KeyCode.F2)) ToggleDetails();
+                if (Input.GetKeyDown(KeyCode.F3) && !Ai.ProjectAgent.Open) ToggleCleanRoom();
+                if (Input.GetKeyDown(KeyCode.F2)) {
+                    if (cleanRoom || atHeadphones) ToggleCleanRoom();
+                    ToggleDetails();
+                }
                 if (Input.GetKeyDown(KeyCode.S) && skipBtn.interactable) PressSkip();
                 if (Input.GetKeyDown(KeyCode.R)) PressReset();
             }

@@ -7,7 +7,7 @@ namespace WhaleFocus
     public partial class HudView
     {
         RectTransform weatherMenu;
-        static void FitWeatherText(Text label,int min=10)
+        static void FitPanelText(Text label,int min=10)
         {
             label.supportRichText=false;
             label.horizontalOverflow=HorizontalWrapMode.Wrap;
@@ -25,20 +25,19 @@ namespace WhaleFocus
         }
         void BuildWeatherMenu(RectTransform strip,Font font)
         {
-            strip.sizeDelta=new Vector2(598,54);
             var open=MakeButton(strip,"Weather",font,497,8,94,38,UiTheme.Track,null,out var badge,14);
             var menu=weatherMenu=MakeRect("LocationMenu",strip);
             At(menu,180,62,418,498);
             Skin(menu,UiTheme.Navy,18).raycastTarget=true;
             Text Label(string name,float x,float y,float w,float h,int size,Color color){
                 var t=At(MakeLabel(name,menu,font,size,color,TextAnchor.MiddleLeft),x,y,w,h);
-                FitWeatherText(t);return t;
+                FitPanelText(t);return t;
             }
             Button ButtonAt(string name,string text,float x,float y,float w,float h,bool accent=false){
                 Color bg=accent?UiTheme.Ice:UiTheme.Track;
                 var btn=MakeButton(menu,name,font,x,y,w,h,bg,null,out var label,14);
                 label.text=text;if(accent)label.color=UiTheme.OnColor(bg);
-                FitWeatherText(label);
+                FitPanelText(label);
                 return btn;
             }
 
