@@ -20,7 +20,11 @@ class CheckDesk
             r.ReadInt32();
             int count=r.ReadInt32();
             var mobile=new HashSet<int>();
-            bool claude=Path.GetFileNameWithoutExtension(file)=="claude";
+            string id=Path.GetFileNameWithoutExtension(file) switch {
+                "ds"=>"deepseek","gpt"=>"openai","grok"=>"xai",var name=>name
+            };
+            bool claude=id=="claude";
+            int shoulderChecks=0,chestChecks=0,faceChecks=0;
             int head=-1,brooch=0,chin=0,frill=0;
             for(int i=0;i<count;i++){
                 var name=r.ReadString();r.ReadInt32();
@@ -46,9 +50,26 @@ class CheckDesk
                     sum+=w;
                 }
                 if(MathF.Abs(sum-1)>.0001f)throw new InvalidDataException("weights");
+                if(headMass>0){
+                    var (lockToTorso,neckShare)=FocusMotion.Collar(id,point.X,point.Y,point.Z);
+                    if(!(lockToTorso>=0 && lockToTorso<=1 && neckShare>=0 && neckShare<=1))
+                        throw new Exception(id+" invalid collar binding");
+                    float side=MathF.Abs(point.X);
+                    bool shoulder=side>.118f && side<.195f && point.Y>.99f && point.Y<1.105f
+                        && point.Z>-.023f && point.Z<.048f;
+                    bool chest=side<.065f && point.Y>.915f && point.Y<1.08f && point.Z>.025f;
+                    if(shoulder)shoulderChecks++;
+                    if(chest)chestChecks++;
+                    if((shoulder||chest) && (lockToTorso!=1||neckShare!=0))
+                        throw new Exception(id+" torso still turns: "+point);
+                    if(side<.034f && point.Y>1.232f && point.Y<1.301f && point.Z>.080f){
+                        if(lockToTorso>.001f)throw new Exception(id+" face held: "+point);
+                        faceChecks++;
+                    }
+                }
                 if(claude && headMass>0){
                     float x=MathF.Abs(point.X),y=point.Y,z=point.Z;
-                    var (hold,neck)=FocusMotion.ClaudeCollar(x,y,z);
+                    var (hold,neck)=FocusMotion.Collar(id,x,y,z);
                     if(!(hold>=0&&hold<=1&&neck>=0&&neck<=1))throw new Exception("collar range");
                     if(x<.039f&&y>1.10f&&y<1.178f&&z>.05f){
                         if(hold!=1||neck!=0)throw new Exception("flower or tie turns with head");
@@ -63,6 +84,34 @@ class CheckDesk
                         frill++;
                     }
                 }
+            }
+            if(chestChecks==0 || shoulderChecks==0 || faceChecks==0)throw new Exception(id+" missing turn samples");
+            Console.WriteLine($"{id} shoulder={shoulderChecks} chest={chestChecks} face={faceChecks}");
+            if(id=="deepseek"){
+                float Edge(float x)=>FocusMotion.WhaleShoulderDrop(x,1.120f,.034f);
+                float outer=Edge(.123f);
+                if(outer<.009f || outer>.014f || Edge(-.123f)!=outer || Edge(.067f)>=outer ||
+                   FocusMotion.WhaleShoulderDrop(0,1.104f,.092f)!=0 ||
+                   FocusMotion.WhaleShoulderDrop(.044f,1.176f,.034f)!=0 ||
+                   FocusMotion.WhaleShoulderDrop(.091f,1.074f,.125f)!=0)
+                    throw new Exception("whale shoulder contour, bow, chin or curl");
+                float last=FocusMotion.WhaleClavicle(0);
+                for(int i=1;i<=100;i++){
+                    float slope=FocusMotion.WhaleClavicle(i*.01f);
+                    if(!(slope<0 && slope>=last && slope-last<.006f))
+                        throw new Exception("whale shoulder lift");
+                    last=slope;
+                }
+            }
+            if(id=="xai"){
+                var cape=FocusMotion.Collar(id,.069f,1.162f,-.061f);
+                if(cape.hold<.999f || cape.neck>.001f)throw new Exception("standing cape twisted");
+            }
+            if(id=="deepseek" || id=="glm"){
+                float h=id=="deepseek"?1.147f:1.173f;
+                var tip=FocusMotion.Collar(id,.052f,h,.089f);
+                var strand=FocusMotion.Collar(id,.063f,h+.004f,.086f);
+                if(MathF.Abs(tip.hold-strand.hold)>.12f)throw new Exception(id+" kink at temple lock");
             }
             if(claude){
                 if(brooch<100||chin<3||frill<5)throw new Exception("missing collar landmarks");
@@ -135,11 +184,23 @@ class CheckDesk
                 V c=bones[prefix+"Shoulder"],a=bones[prefix+"Arm"],e=bones[prefix+"ForeArm"];
                 float clav=V.Distance(c,a),l=V.Distance(a,e),b=V.Distance(e,bones[prefix+"Hand"]);
                 float span=MathF.Sqrt(l*l+b*b-2*l*b*MathF.Cos(150*rad));
-                string id=Path.GetFileNameWithoutExtension(file) switch {
-                    "ds"=>"deepseek","gpt"=>"openai","grok"=>"xai",var name=>name};
                 var lap=FocusMotion.Lap(id,key);
                 var goalLap=bones["Hips"]+new V(key?-lap.side:lap.side,lap.height,lap.depth);
-                V shoulder=a-new V(0,.022f,.012f);
+                if(id=="deepseek"){
+                    // The ring at the upper arm stays at a fixed distance from
+                    // the socket. The last ring follows the moving elbow.
+                    const float ring=.037f;
+                    foreach(float reach in new[]{l-.050f,l,l+.052f}){
+                        float stretch=FocusMotion.WhaleSleeveScale(reach,l);
+                        float shift=FocusMotion.WhaleBand*(1-stretch);
+                        if(!(stretch>0 && MathF.Abs(shift+ring*stretch-ring)<1e-6f &&
+                            MathF.Abs(shift+l*stretch-reach)<1e-6f))
+                            throw new Exception("whale armband or elbow seam opened");
+                    }
+                }
+                V shoulder=id=="deepseek"
+                    ? c+V.Normalize(new V(key?-1:1,FocusMotion.WhaleClavicle(0),0))*clav
+                    : a-new V(0,.022f,.012f);
                 var actual=shoulder+V.Normalize(goalLap-shoulder)*MathF.Min(span,V.Distance(goalLap,shoulder));
                 // The DS apron rises above its thighs. Test the wrist at the apron surface,
                 // and project fingertips along the same normalized direction as OrientHand.
@@ -164,7 +225,8 @@ class CheckDesk
                 foreach(float lean in new[]{6f,7f,8f}){
                     var q=Quaternion.CreateFromAxisAngle(V.Normalize(V.Cross(up,dir)),lean*rad);
                     V pivot=spine+V.Transform(World(c)-spine,q);
-                    V axis=V.Transform(V.Normalize((key?left:-left)+up*.12f),q);
+                    float rise=id=="deepseek"?FocusMotion.WhaleClavicle(1):.12f;
+                    V axis=V.Transform(V.Normalize((key?left:-left)+up*rise),q);
                     for(int i=key?-1:0;i<=(key?1:11);i++){
                         V goal=key?new V(-1.62f,.831f,1.81f)+left*.062f-fw*.010f-Yaw(-40)*.096f*scale
                             + (i==1?fw*.008f:i==-1?left*.011f:V.Zero)

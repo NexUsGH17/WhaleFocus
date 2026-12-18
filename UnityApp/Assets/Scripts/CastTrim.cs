@@ -38,37 +38,8 @@ namespace WhaleFocus
         {
             int head=System.Array.FindIndex(bones,b=>b.name=="mixamorig:Head");
             int body=System.Array.FindIndex(bones,b=>b.name=="mixamorig:Spine2");
-            if(head<0||body<0)return;
-            if(id=="claude"){FitClaude(bones,pos,weights,head,body);return;}
-            float top=id switch{
-                "kimi"=>1.144f,"glm"=>1.139f,"deepseek"=>1.115f,"gemini"=>1.109f,_=>0
-            };
-            if(top==0)return;
-            for(int i=0;i<pos.Length;i++){
-                var p=pos[i];
-                if(p.z<0 || p.y<.91f || p.y>top+.027f || Mathf.Abs(p.x)>.089f)continue;
-                var w=weights[i];
-                if(w.boneIndex0!=head&&w.boneIndex0!=body)continue;
-                if(w.weight1>.001f&&w.boneIndex1!=head&&w.boneIndex1!=body)continue;
-                if(w.weight2>.001f)continue;
-                float influence=(1-FocusMotion.Ease(Mathf.Abs(p.x),.038f,.089f))*
-                    (1-FocusMotion.Ease(p.y,top,top+.027f))*FocusMotion.Ease(p.z,0,.033f);
-                if(id=="glm")influence*=.50f;
-                if(influence==0 || (w.boneIndex0==body && w.weight0==1))continue;
-                float h=(w.boneIndex0==head?w.weight0:w.weight1)*(1-influence);
-                weights[i]=h<.5f
-                    ?new BoneWeight{boneIndex0=body,weight0=1-h,boneIndex1=head,weight1=h}
-                    :new BoneWeight{boneIndex0=head,weight0=h,boneIndex1=body,weight1=1-h};
-            }
-        }
-
-        // The orange brooch is almost level with Claude's head pivot. The scan
-        // binds its petals and the upper sleeve to the head, even across the
-        // shoulder seams. Redistribute only that weight, never the arm's share.
-        static void FitClaude(Transform[] bones, Vector3[] pos, BoneWeight[] weights, int head, int body)
-        {
             int neck=System.Array.FindIndex(bones,b=>b.name=="mixamorig:Neck");
-            if(neck<0)return;
+            if(head<0||neck<0||body<0)return;
             for(int i=0;i<pos.Length;i++){
                 var p=pos[i];
                 var w=weights[i];
@@ -76,10 +47,16 @@ namespace WhaleFocus
                     w.boneIndex2==head?w.weight2:w.boneIndex3==head?w.weight3:0;
                 if(h<=0)continue;
 
-                var (hold,neckShare)=FocusMotion.ClaudeCollar(p.x,p.y,p.z);
+                var (hold,neckShare)=FocusMotion.Collar(id,p.x,p.y,p.z);
                 if(hold<=0)continue;
-                // Do not introduce a fifth influence on a blended seam.
-                if(w.weight3>0)neckShare=0;
+                // Preserve all arm/spine shares even on four-way seams.
+                bool hasChest=w.boneIndex0==body||w.boneIndex1==body||
+                    w.boneIndex2==body||w.boneIndex3==body;
+                if(w.weight3>0 && !hasChest){
+                    if(hold<.5f)continue;
+                    hold=1;
+                }
+                if(w.weight3>0 || (w.weight2>0 && !hasChest))neckShare=0;
                 float removed=h*hold;
                 float chest=removed*(1-neckShare);
                 BoneWeight fit=default;
@@ -96,8 +73,7 @@ namespace WhaleFocus
                     if(index==body)chest+=weight;
                     else if(index!=head)Add(index,weight);
                 }
-                // Insert in descending order. Only the two-influence throat
-                // region needs a third (neck) joint.
+                // Keep the largest influence first, as expected by sleeve fitting.
                 void Add(int index,float weight){
                     if(weight<=0)return;
                     if(weight>fit.weight0){

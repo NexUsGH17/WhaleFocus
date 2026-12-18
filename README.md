@@ -1,10 +1,16 @@
-# WhaleFocus 0.9.3
+# WhaleFocus 0.9.4
 
 WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
 
-**[下载 Windows x64 版（ZIP，约 226 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.3/WhaleFocus-0.9.3-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.3)
+**[下载 Windows x64 版（ZIP，约 237 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.4/WhaleFocus-0.9.4-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.4)
 
 完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
+
+## 0.9.4 更新
+
+- 调整八位角色的发丝纹理和反光，修补肥鱼、千问头发上的白块。转头时，两侧发束会摆动，停下后逐渐回落。
+- 调整八位角色的颈部、衣领和肩部，减少转头时胸口和肩膀跟着扭动的情况。微调说话时的嘴形和下巴动作。
+- 重做肥鱼的肩线。打字或伸手握鼠标时，袖子随手肘伸缩，肩头保持圆润。
 
 ## 0.9.3 更新
 

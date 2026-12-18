@@ -45,6 +45,9 @@ namespace WhaleFocus
         void FitEyes(Material mat)
         {
             if(!mat.HasProperty("_IrisLeft"))return;
+            var lips=new CastFace(Id).LipLine;
+            mat.SetVector("_LipLine",new Vector4(lips.x,lips.y,lips.radius,lips.curve));
+            mat.SetFloat("_QwenHair",Id=="qwen"?1:0);
             mat.SetFloat("_WhaleHair",Id=="deepseek"?1:0);
             void Set(Vector4 left,Vector4 right,int hue,int other=-1){
                 Vector4 Tint(int v)=>new Vector4((v>>16)/255f,((v>>8)&255)/255f,(v&255)/255f,1);
@@ -116,8 +119,22 @@ namespace WhaleFocus
         SleeveFit sleeves;
         CastHair locks;
         CompanionMotion movement;
+        SkinnedMeshRenderer portrait;
+        int speechShape=-1,blinkShape=-1;
+        static readonly int Expression=Shader.PropertyToID("_Expression");
+        Vector4 previous;
+        void SyncExpression()
+        {
+            if(!portrait)return;
+            var next=new Vector4(portrait.GetBlendShapeWeight(speechShape)*.01f,
+                portrait.GetBlendShapeWeight(blinkShape)*.01f,0,0);
+            if(next==previous)return;
+            surface.SetVector(Expression,next);
+            previous=next;
+        }
         void Start()=>movement=GetComponent<CompanionMotion>();
         void LateUpdate(){
+            SyncExpression();
             sleeves?.Pose();
             locks?.Animate(surface,movement,transform);
         }
@@ -167,6 +184,7 @@ namespace WhaleFocus
             triangles=face.Refine(triangles,Sample,Split);
             if(Id=="xai")for(int i=0;i<verts.Count;i++)
                 verts[i]+=Vector3.up*face.EyeLevel(Sample(i));
+            locks.AddWisps(verts,ns,tex,bw,shading,hairMap,ref triangles);
             var speech=new Vector3[verts.Count];
             face.RestLips(original,verts.Count,Sample,(i,x,y,z)=>{
                 var closed=new Vector3(x,y,z);
@@ -184,6 +202,7 @@ namespace WhaleFocus
             var tips=Id=="deepseek"?new Vector3[verts.Count]:null;
             var smirk=Id=="kimi"?new Vector3[verts.Count]:null;
             for(int i=0;i<verts.Count;i++){
+                if(hairMap[i].w<0){zones.Add(Vector4.zero);continue;}
                 face.Evaluate(Sample(i),out float lid,out float lip,out float shift);
                 speech[i].y+=face.SpeechLift(Sample(i));
                 if(smirk!=null){
@@ -319,6 +338,7 @@ namespace WhaleFocus
             if(DesktopQuality.Level>0)diffuse.mipMapBias=DesktopQuality.Level==2?-.45f:-.32f;
             geometry=new Mesh{name=Id,indexFormat=IndexFormat.UInt32};
             if(seated){
+                CastTrim.FitCollar(Id,bones,pos,weights);
                 locks=new CastHair(Id,Array.Find(bones,t=>t.name=="mixamorig:Head"));
                 var regions=locks.Map(pos,uv,weights,bones,diffuse,triangles);
                 diffuse.Apply(false,true);
@@ -344,11 +364,11 @@ namespace WhaleFocus
                         pos[i]=v;
                     }
                 }
-                CastTrim.FitCollar(Id,bones,pos,weights);
                 hands=gameObject.AddComponent<CastHands>();
                 hands.Build(Id,rig,bones,pos,weights,ref triangles);
                 sleeves=new SleeveFit(Id,bones,pos,weights,ref triangles);
                 sleeves.BindFolds(ref bones,ref bind);
+                locks.Bind(ref bones,ref bind,pos,weights,regions);
                 geometry.bindposes=bind;
                 AnimateMesh(pos,normals,uv,weights,triangles,folds,guide,regions);
             }else{
@@ -363,6 +383,11 @@ namespace WhaleFocus
             lit=surface.HasProperty(Emission);
             Relight(0,0,0,0);
             var skin=rig.gameObject.AddComponent<SkinnedMeshRenderer>();
+            if(seated && surface.HasProperty(Expression)){
+                speechShape=geometry.GetBlendShapeIndex("CastSpeech");
+                blinkShape=geometry.GetBlendShapeIndex("EA_blink");
+                if(speechShape>=0 && blinkShape>=0)portrait=skin;
+            }
             skin.sharedMesh=geometry;skin.sharedMaterial=surface;skin.bones=bones;skin.rootBone=bones[0];
             skin.localBounds=new Bounds(new Vector3(0,.3f,0),new Vector3(2.6f,2.6f,2.6f));
             skin.quality=SkinQuality.Bone4;skin.updateWhenOffscreen=true;

@@ -17,17 +17,26 @@ namespace WhaleFocus
             float[] p;
             switch(id){
                 case "deepseek": p=new float[]{102,225,198,225,150,294,32,18,113};break;
-                case "openai": p=new float[]{106,232,190,231,146,273,29,15,85};break;
-                case "claude": p=new float[]{102,179,191,178,148,237,27,15,91};break;
-                case "glm": p=new float[]{95,207,190,206,144,269,28,16,78};break;
+                case "openai": p=new float[]{106,232,190,231,149,284,29,15,85};break;
+                case "claude": p=new float[]{102,179,191,178,148,236.5f,27,15,91};break;
+                case "glm": p=new float[]{95,207,190,206,142,269.5f,28,16,78};break;
                 case "kimi": p=new float[]{111,210,201,210,157,266,28,18,76};break;
-                case "qwen": p=new float[]{104,202,194,200,150,256,26,16,97};break;
-                case "gemini": p=new float[]{106,228,211,226,156,288,32,20,101};break;
+                case "qwen": p=new float[]{104,202,194,200,149,260,26,16,97};break;
+                case "gemini": p=new float[]{106,228,211,226,156,289.5f,32,20,101};break;
                 case "xai": p=new float[]{99,276.5f,194,276.5f,150,338,30,17,77};break;
                 default:throw new ArgumentException("Unknown cast member");
             }
+            // Signed bend of the line between the corners in the same
+            // projection. Zero width means the scan has a real open vowel.
+            (width,bend)=id switch{
+                "openai"=>(10.8f,1.05f),"claude"=>(11.5f,-.15f),
+                "glm"=>(15.8f,3.05f),"kimi"=>(11.8f,.32f),
+                "qwen"=>(14.6f,3.16f),"gemini"=>(16.1f,3.5f),_=>(0f,0f)
+            };
             lx=p[0];ly=p[1];rx=p[2];ry=p[3];mx=p[4];my=p[5];half=p[6];tall=p[7];depth=p[8];
         }
+        readonly float width,bend;
+        internal (float x,float y,float radius,float curve) LipLine=>(mx,my,width,bend);
         internal (float x,float y,float z) LipPoint=>((150-mx)/1120f,(1620-my)/1120f,(depth+9)/1000f);
         internal struct Sample
         {
@@ -64,7 +73,7 @@ namespace WhaleFocus
             float arch=x*x;
             float brow=tall*(-.99f+.48f*arch);
             float seam=brow+tall*.32f;
-            float closed=tall*(.33f-.40f*arch);
+            float closed=tall*(.29f-.34f*arch);
             float lid=closed+(y-seam)*(y<seam?.49f:.013f);
             blink=(y-lid)*skin*horizontal*Fade(brow-y,2,12)*Fade(y,tall+1,tall+18)/1120;
             if(celestial){
@@ -74,27 +83,27 @@ namespace WhaleFocus
                 float curve=(u+6)*(u+6);
                 float top=Min(-5,(left?-16.7f:-17.4f)+.019f*curve);
                 float rim=top+6;
-                float line=6.5f-.012f*curve;
+                float line=5.3f-.0085f*curve;
                 float target=line+(y-rim)*(y<rim?.46f:.019f);
                 float mask=Fade(u,13,25)*Fade(-u,22,38)
                           *Fade(top-y,1,11)*Fade(y,17,33);
                 blink=(y-target)*mask*skin/1120;
             }
-            glance=skin*Fade(Abs(x),.36f,.94f)*Fade(Abs(y),5,tall)*.00225f;
+            glance=skin*Fade(Abs(x),.44f,.94f)*Fade(Abs(y),7,tall+1)*.00225f;
             float lip=Abs(v.x-mx);
             smile=Fade(Abs(v.z-depth-9),15,32)*Fade(lip,15,32)*Fade(Abs(v.y-my),5,19)
                 *(.0003f+.0025f*(1-Fade(lip,3,15)));
         }
-        // Restore the original painted vowel for two characters. For closed
-        // portraits stretch just the lip line and lower the chin slightly.
+        // Move the lower lip and jaw together. The portrait material draws
+        // the opening on six closed scans, without dragging the ink down.
         public float SpeechLift(Sample v)
         {
             float x=Abs(v.x-mx),y=v.y-my;
             if(x>36||y< -18||y>43)return 0;
             float mask=Fade(Abs(v.z-depth-8),16,31);
             float chin=1.9f*Fade(x,12,36)*(1-Fade(y,0,16))*Fade(y,29,43);
-            float lip=openMouth?0:Fade(x,5,16)*Fade(Abs(y),4,17)*
-                (1.9f+3.9f*Max(-1,Min(1,y/2.6f)));
+            float lip=openMouth?0:1.32f*Fade(x,width*.55f,width+6)*Fade(Abs(y),5,18)
+                *(1-Fade(y,-5,6));
             return -mask*(chin+lip)/1120;
         }
         // These two scans have a painted open mouth. Compress the painted region

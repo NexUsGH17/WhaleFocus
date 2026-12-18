@@ -915,7 +915,8 @@ namespace WhaleFocus
                 float rise = ClavUp;
                 if (motion && app && motion.isActiveAndEnabled) rise -= (side == "Left" ? 0.085f : 0.046f) * (1f - app.ArmBlend);
                 if(motion && app && TypingPose)
-                    rise=Mathf.Lerp(-.145f,rise,FocusMotion.Ease(app.ArmBlend,.10f,.65f));
+                    rise=motion.Actor=="deepseek"?FocusMotion.WhaleClavicle(app.ArmBlend)
+                        :Mathf.Lerp(-.145f,rise,FocusMotion.Ease(app.ArmBlend,.10f,.65f));
                 Aim(clav, arm.position - clav.position, (outward + Vector3.up * rise).normalized);
             }
             var upper0 = fore.position - arm.position;

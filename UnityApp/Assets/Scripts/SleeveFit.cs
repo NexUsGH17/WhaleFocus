@@ -14,7 +14,7 @@ namespace WhaleFocus
         readonly Seam[] seams=new Seam[2];
         struct Seam
         {
-            public Transform torso,upper,elbow,sleeve,fold,drape;
+            public Transform torso,upper,elbow,sleeve,fold,drape,shoulder;
             public Vector3 axis;
             public Vector3 socket;
             public float length;
@@ -30,9 +30,23 @@ namespace WhaleFocus
                 }
                 Vector3 origin=upper.InverseTransformPoint(torso.TransformPoint(socket));
                 var delta=elbow.localPosition-origin;
+                float reach=delta.magnitude;
+                float scale;
+                if(shoulder){
+                    // The exposed shoulder keeps its volume. Only the cloth
+                    // between the armband and elbow can change length.
+                    var outside=upper.InverseTransformDirection(torso.right*Mathf.Sign(socket.x));
+                    shoulder.localPosition=origin;
+                    shoulder.localRotation=Quaternion.LookRotation(delta,outside);
+                    sleeve.localRotation=shoulder.localRotation;
+                    scale=FocusMotion.WhaleSleeveScale(reach,length);
+                    origin+=delta.normalized*(FocusMotion.WhaleBand*(1-scale));
+                }else{
+                    sleeve.localRotation=Quaternion.FromToRotation(Vector3.forward,delta.normalized);
+                    scale=reach/length;
+                }
                 sleeve.localPosition=origin;
-                sleeve.localRotation=Quaternion.FromToRotation(Vector3.forward,delta.normalized);
-                sleeve.localScale=new Vector3(sleeve.localScale.x,sleeve.localScale.y,delta.magnitude/length);
+                sleeve.localScale=new Vector3(sleeve.localScale.x,sleeve.localScale.y,scale);
             }
         }
         // Use a half-bend joint at the elbow so a folded sleeve keeps its
@@ -75,6 +89,10 @@ namespace WhaleFocus
             if(id!="deepseek"){
                 Line(id,"Left",bones,vertices,weights);Line(id,"Right",bones,vertices,weights);
                 return;
+            }
+            for(int i=0;i<vertices.Length;i++){
+                var p=vertices[i];
+                vertices[i].y-=FocusMotion.WhaleShoulderDrop(p.x,p.y,p.z);
             }
             var cut=new bool[vertices.Length];
             Fit("Left",bones,vertices,weights,cut);
@@ -209,11 +227,13 @@ namespace WhaleFocus
             panel.localRotation=Quaternion.LookRotation(new Vector3(side=="Left"?-.30f:.30f,1,0),Vector3.forward);
             panel.localScale=new Vector3(.60f,1.16f,.94f);
             float length=bones[fore].localPosition.magnitude*1000;
-            // Both rounded ends share the exact same pivot, retaining their
-            // thickness at full flexion regardless of the forearm roll.
+            // The cap ends just inside the raised band, covering the seam
+            // even as the elbow moves in front of the torso.
+            var shoulder=Section(side+" shoulder",bones[upper],bones[fore].localPosition,
+                (-38,1,Skin,0),(-35,16,Skin,0),(-29,26,Skin,0),(-20,34,Skin,0),
+                (-9,39,Skin,0),(3,40,Skin,0),(19,39,Skin,0),(36,37,Skin,0),(39,36,Skin,0));
             var sleeve=Section(side+" upper sleeve",bones[upper],bones[fore].localPosition,
-                (-39,1,Skin,0),(-34,19,Skin,0),(-26,30,Skin,0),(-13,37,Skin,0),(2,40,Skin,0),
-                (19,39,Skin,0),(36,37,Skin,0),(37,37,Skin,0),(37.5f,39,Ivory,0),
+                (FocusMotion.WhaleBand*1000,37,Skin,0),(37.5f,39,Ivory,0),
                 (39,41,Ivory,0),(42,41,Ivory,0),(42.5f,41,Shadow,0),(44,42,Blue,0),
                 (46,42,Blue,0),(46.4f,42,Trim,0),(48,42,Trim,0),(48.4f,42,Blue,0),
                 (57,41,Blue,0),(59,40,Shadow,0),(63,42,Blue,.9f),(75,44,Blue,1.4f),
@@ -223,11 +243,22 @@ namespace WhaleFocus
                 (length-17,36,Blue,.6f),(length,34,Blue,0),(length+9,32.8f,Blue,0),
                 (length+17,29.5f,Blue,0),(length+24,24,Blue,0),(length+30,16,Blue,0),
                 (length+33,8,Blue,0),(length+34,1,Blue,0));
+            // Bring the crest under the ruffle. Let the exposed skin roll
+            // down toward the outside of the arm, ending above the band.
+            var cap=shoulder.GetComponent<MeshFilter>().sharedMesh;
+            var shape=cap.vertices;
+            for(int i=0;i<shape.Length;i++){
+                float w=1-FocusMotion.Ease(shape[i].z,-.025f,.032f);
+                shape[i].z+=.145f*shape[i].y*w;
+                shape[i].y-=.002f*w;
+            }
+            cap.vertices=shape;
+            cap.RecalculateNormals();cap.RecalculateBounds();
             // Place the top at the actual dress opening, which moves with the
             // chest. The animation shoulder pivot sits further back and lower.
-            var anchor=new Vector3(side=="Left"?-.142f:.142f,1.064f,.032f);
+            var anchor=new Vector3(side=="Left"?-.143f:.143f,1.059f,.031f);
             seams[side=="Left"?0:1]=new Seam{
-                torso=bones[spine],upper=bones[upper],elbow=bones[fore],sleeve=sleeve,
+                torso=bones[spine],shoulder=shoulder,upper=bones[upper],elbow=bones[fore],sleeve=sleeve,
                 socket=bones[spine].InverseTransformPoint(bones[0].parent.TransformPoint(anchor)),
                 length=length*.001f
             };

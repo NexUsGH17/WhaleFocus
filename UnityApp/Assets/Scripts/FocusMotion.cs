@@ -106,6 +106,29 @@ namespace WhaleFocus
                 rest*(left?1:-1)*(7f+move*2f),rest*(1f+.14f*move));
         }
 
+        // Shoulder contour of the seated whale in bind space. Drop the
+        // outside of the ruffle gradually from the collar. The front bow,
+        // jaw, loose hair and back of the bodice remain at their own height.
+        internal static float WhaleShoulderDrop(float x,float y,float z)
+        {
+            x=System.Math.Abs(x);
+            if(x>.18f || y<.956f || y>1.175f || z<-.067f || z>.122f)return 0;
+            float outer=Ease(x,.034f,.132f);
+            float seam=Ease(z,-.067f,-.031f)*(1-Ease(z,.070f,.114f));
+            float height=Ease(y,.956f,1.093f)*(1-Ease(y,1.141f,1.173f));
+            float collar=Ease(y,1.104f,1.136f)*(1-Ease(y,1.142f,1.159f))
+                *(1-Ease(z,.062f,.079f));
+            return seam*(1-Ease(x,.142f,.180f))*(.006f*collar*(1-outer)+.012f*outer*height);
+        }
+
+        // Distance from the shoulder socket to the first ring of fabric, in metres.
+        internal const float WhaleBand=.037f;
+        internal static float WhaleSleeveScale(float reach,float length) =>
+            (reach-WhaleBand)/(length-WhaleBand);
+
+        internal static float WhaleClavicle(float work) =>
+            -.156f+.148f*Ease(work,.10f,.65f);
+
         // Metres from the seated pelvis. Keep each hand on its own thigh.
         internal static (float side,float height,float depth,float inward,float pitch) Lap(string id,bool left)
         {
@@ -122,25 +145,78 @@ namespace WhaleFocus
             return (left?.143f:.14f,height,left?.176f:.18f,left?.73f:.68f,angle);
         }
 
-        // Claude's neck frill and chin overlap in height. Return the fraction
-        // of head influence to remove, and how much of it the neck can retain.
-        internal static (float hold,float neck) ClaudeCollar(float x,float y,float z)
+        // The scans contain no Neck weights. Split only the contribution from
+        // Head into chest, flexible throat and skull. Coordinates are in the
+        // upright pose, before draping the skirt and hair against the chair.
+        internal static (float hold,float neck) Collar(string id,float x,float y,float z)
         {
             x=System.Math.Abs(x);
-            if(y<.91f || y>1.245f || x>.29f || z<-.105f)return (0,0);
-            float chin=Ease(y,1.200f,1.206f)*Ease(z,.061f,.084f);
-            float jaw=System.Math.Max(chin,Ease(y,1.208f,1.236f));
+            // Top of the garment, underside of the chin and depth where the
+            // chin projects over the collar. The two overlap on several scans.
+            (float rim,float chin,float depth)=id switch{
+                "deepseek"=>(1.139f,1.147f,.080f),
+                "openai"=>(1.147f,1.163f,.053f),
+                "claude"=>(1.179f,1.204f,.071f),
+                "glm"=>(1.152f,1.167f,.056f),
+                "kimi"=>(1.160f,1.175f,.056f),
+                "qwen"=>(1.173f,1.184f,.065f),
+                "gemini"=>(1.111f,1.154f,.050f),
+                "xai"=>(1.087f,1.105f,.041f),
+                _=>throw new System.ArgumentException("Unknown cast member")
+            };
+            if(y>chin+.115f)return (0,0);
 
-            // Free the front locks, temple tassel and hair behind the shoulder.
-            float locks=Ease(x,.042f,.067f)*Ease(y,1.090f,1.244f);
-            float tassel=Ease(x,.092f,.131f)*Ease(y,1.126f,1.168f);
-            float depth=.068f-.030f*Ease(x,.103f,.193f)-.024f*Ease(y,1.086f,1.181f);
-            float back=Ease(-z,depth,depth+.031f);
-            float hold=(1-back)*(1-System.Math.Max(tassel,System.Math.Max(locks,jaw)));
+            float front=Ease(z,depth-.010f,depth+.012f);
+            float jaw=front*Ease(y,chin-.006f,chin+.002f);
+            float throat=Ease(y,rim,chin+.012f);
+            float skull=Ease(y,chin+.002f,chin+.035f);
+            float side=Ease(x,.044f,.101f);
+            float outside=Ease(y,System.Math.Max(rim-.028f,1.106f),chin+.049f);
+            // The standing red collar wraps up behind Grok's pointed ears.
+            if(id=="xai")outside=Ease(y,chin+.011f,chin+.091f);
+            float head=System.Math.Max(jaw*(1-side),skull*(1-side)+outside*side);
+            float neckShare=(id=="claude"?.28f:.65f)*throat*(1-side);
 
-            // Only the ruffled rim follows the lower neck. Leave the flower
-            // and black ribbon anchored to the bodice when the head turns.
-            return (hold,.28f*Ease(y,1.179f,1.218f));
+            // Let the pendant and sidelocks travel with the temple, then
+            // ease out along the length instead of kinking at the collar.
+            float locks=Ease(x,.065f,.085f)*Ease(z,.024f,.057f)*(1-Ease(x,.100f,.113f));
+            float follow=Ease(y,chin-.119f,chin+.043f);
+            if(id=="xai")locks*=Ease(z,.029f,.059f);
+            head=System.Math.Max(head,locks*follow);
+            if(id=="claude" || id=="glm"){
+                float pendant=Ease(x,.094f,.127f)*Ease(y,id=="glm"?1.137f:1.135f,rim+.026f);
+                head=System.Math.Max(head,pendant);
+            }
+
+            // The two long locks beside the jaw end in very thin hooks.
+            // A horizontal cutoff through either hook stretches its point
+            // towards the throat. Carry the same falloff through the tip.
+            if(id=="deepseek" || id=="glm"){
+                float hook=Ease(x,.034f,.047f)*Ease(z,.041f,.070f)
+                    *(1-Ease(x,.103f,.117f))*Ease(y,1.086f,1.123f);
+                float sweep=id=="deepseek"?Ease(y,1.087f,1.205f):Ease(y,1.116f,1.232f);
+                head+=hook*(sweep-head);
+                neckShare*=1-hook;
+            }
+
+            // Keep long hair on the back mobile. Its spring motion is layered
+            // on top. Fade the head turn out before the lower locks and skirt.
+            float back=Ease(-z,.061f,.112f);
+            float trail=Ease(y,.76f,chin+.028f);
+            head+=back*(trail-head);
+            neckShare*=1-back;
+            if(id=="xai"){
+                // The red cape rises behind both ears, higher than the jaw.
+                // Leave room for the cheek and the two curls in front of it.
+                float cape=(1-Ease(x,.138f,.165f))*(1-Ease(y,1.166f,1.202f))
+                    *(1-Ease(z,-.026f,.017f));
+                float wing=Ease(x,.053f,.085f)*(1-Ease(x,.137f,.165f))
+                    *(1-Ease(z,.017f,.042f))*(1-Ease(y,1.140f,1.170f));
+                float free=1-System.Math.Max(cape,wing);
+                head*=free;
+                neckShare*=free;
+            }
+            return (1-head,neckShare);
         }
 
         // A standing skirt rotates onto the legs with the thighs. Soften only

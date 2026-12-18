@@ -32,12 +32,15 @@ namespace WhaleFocus
 
         internal Lock left,right;
         internal Joint bangs,frontLeft,frontRight,frontLift;
+        internal Joint tipLeft,tipRight;
         readonly float speed,phase;
+        readonly string id;
         float lastYaw,lastPitch,lastRoll,lastBody,clock;
         bool started;
 
         internal HairMotion(string id)
         {
+            this.id=id;
             // Short layered cuts recover more quickly than long trailing hair.
             (speed,phase)=id switch {
                 "xai"=>(.91f,.57f),"deepseek"=>(1.14f,1.33f),
@@ -49,9 +52,29 @@ namespace WhaleFocus
         static float Limit(float v)=>Max(-1f,Min(1f,v));
         static float Delta(float v)=>v-360f*(float)Round(v/360f);
 
+        // Displacements in chest space (mm). Reserve extra clearance when a
+        // strand crosses inward. A heavy plait slides less than a loose curl.
+        internal (float x,float y,float z) Offset(bool left,bool tip,float yaw,float nod,float roll)
+        {
+            float sign=left?-1:1;
+            float turn=Limit(yaw/.60f);
+            float side=Limit(roll/.24f);
+            float swing=tip?(left?tipLeft.angle:tipRight.angle):(left?frontLeft.angle:frontRight.angle);
+            float scale=id switch {
+                "qwen" when left=>.71f,"openai"=>.83f,"deepseek"=>.88f,
+                "glm"=>.91f,"claude"=>1.08f,_=>1f
+            };
+            float x=scale*((tip?16:15)*turn+(tip?11:8)*side+(tip?19:11)*swing);
+            float inwards=Max(0,-sign*x);
+            float rise=x*x/(tip?408:266)+sign*side*4;
+            float depth=(tip?10:8)+.37f*inwards-2*sign*turn+frontLift.angle*(tip?6:4)-5*Limit(nod/.35f);
+            return (x,rise,Max(4,depth)*scale);
+        }
+
         internal void Reset()
         {
             left=right=default;
+            tipLeft=tipRight=default;
             bangs=frontLeft=frontRight=frontLift=default;
             started=false;clock=0;
         }
@@ -83,6 +106,8 @@ namespace WhaleFocus
                 bangs.Follow(Limit(flick+.39f*wind+.30f*brush),19,.77f,h);
                 frontLeft.Follow(Limit(.69f*bangs.angle+.56f*wind+.19f*a+.44f*brush),10.5f*speed,.72f,h);
                 frontRight.Follow(Limit(.71f*bangs.angle+.58f*wind+.18f*b),9.4f*speed,.74f,h);
+                tipLeft.Follow(Limit(frontLeft.angle+.14f*b),8.4f*speed,.72f,h);
+                tipRight.Follow(Limit(frontRight.angle+.14f*a),8f*speed,.74f,h);
                 frontLift.Follow(Limit(-.67f*nod+.16f*b+.09f*tilt),10.3f,.75f,h);
             }
         }
