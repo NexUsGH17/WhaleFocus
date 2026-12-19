@@ -59,6 +59,7 @@ namespace WhaleFocus
             fov = built.camera.fieldOfView;
             Hide(built.character); Hide(built.chair != null ? built.chair.gameObject : null);
             Hide(built.root.transform.Find("OriginalDesk")?.gameObject);
+            Hide(built.root.transform.Find("Room details")?.gameObject);
             Hide(built.root.transform.Find("Rug")?.gameObject);
             Hide(built.root.transform.Find("LampAirCone")?.gameObject);
             foreach (string name in new[] { "WindowAirBand", "DeskDust", "NeonDesk", "ScreenStrip" })

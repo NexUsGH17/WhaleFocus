@@ -10,6 +10,32 @@ namespace WhaleFocus
         internal const string Preference = "wf.room.gear.v1";
         public int display, keyboard, mouse, headphones, desk, lighting=1;
         public bool whiteDisplay, whiteKeys, whiteMouse, whitePhones;
+        public int deskSet,wallArt,wallClock,surround;
+        public bool noMoons,sideTable,noShelfLight;
+        public int seat, rug, blanket, cat, curtain, chime, phone=2, coaster, theme, glow, frame;
+        public bool noNovels, noSucculents, noVines, noRain, noNote=true, noClock=true, noCalendar=true;
+        public bool noDeck, noSpeakers, noAlbums, noSnapshot=true, noFigure;
+        public bool hideFirst, hideSecond, hideThird, desktopSync;
+        public string photo;
+        internal void ChooseDesk(int preset)
+        {
+            deskSet=preset;
+            noClock=noCalendar=noSnapshot=preset!=2;
+            noNote=preset==0;
+            phone=preset==2?0:2;
+            noFigure=false;
+        }
+
+        internal void ValidateDecor()
+        {
+            static int Valid(int n,int max)=>(uint)n<=(uint)max?n:0;
+            surround=Valid(surround,2);
+            deskSet=Valid(deskSet,2);wallArt=Valid(wallArt,2);wallClock=Valid(wallClock,2);
+            seat=Valid(seat,3);cat=Valid(cat,3);rug=Valid(rug,2);blanket=Valid(blanket,2);
+            phone=Valid(phone,2);coaster=Valid(coaster,2);curtain=Valid(curtain,2);
+            chime=Valid(chime,2);theme=Valid(theme,9);glow=Valid(glow,2);frame=Valid(frame,2);
+            if(photo!=null && photo.Length>300000)photo=null;
+        }
 
         internal RoomOutfit Copy() => (RoomOutfit)MemberwiseClone();
 
@@ -18,9 +44,15 @@ namespace WhaleFocus
             if (string.IsNullOrEmpty(source)) return new RoomOutfit();
             try
             {
-                var s=JsonUtility.FromJson<RoomOutfit>(source);
-                if(s!=null && (uint)s.display<4 && (uint)s.keyboard<5 && (uint)s.mouse<3 &&
-                    (uint)s.headphones<4 && (uint)s.desk<3 && (uint)s.lighting<4) return s;
+                var s=new RoomOutfit();
+                JsonUtility.FromJsonOverwrite(source,s);
+                // The first preview saved every accessory as enabled, even when only changing the monitor.
+                if(!source.Contains("\"deskSet\"")){
+                    s.noClock=s.noCalendar=s.noSnapshot=s.noNote=true;
+                    s.phone=2;
+                }
+                if((uint)s.display<4 && (uint)s.keyboard<5 && (uint)s.mouse<3 &&
+                    (uint)s.headphones<4 && (uint)s.desk<3 && (uint)s.lighting<4){s.ValidateDecor();return s;}
             }
             catch(ArgumentException) { }
             return new RoomOutfit();
@@ -73,6 +105,8 @@ namespace WhaleFocus
     public sealed class DeskWardrobe : MonoBehaviour
     {
         internal RoomOutfit Saved {get;private set;}
+        internal RoomLife Life {get;set;}
+        internal Material DeviceLight=>led;
         RoomOutfit active;
         readonly Transform[] keyboards=new Transform[5], mice=new Transform[3], phones=new Transform[4];
         Transform mouseRoot,monitor;
@@ -140,6 +174,7 @@ namespace WhaleFocus
                 join.color=next.desk==0?joinWood:DeskFinish.Coating(next.desk);
             }
             active=next.Copy();
+            if(Life)Life.Apply(active);
             LightDevices();
         }
 

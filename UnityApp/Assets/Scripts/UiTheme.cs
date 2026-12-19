@@ -176,6 +176,7 @@ namespace WhaleFocus
 
             foreach (var g in UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
+                if (g is Text && g.GetComponentInParent<DeskWardrobe>(true)) continue;
                 if (!s_graphics.TryGetValue(g, out var tag))
                 {
                     TagFor(prev, g.color, g is Text, out tag);

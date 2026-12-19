@@ -2,6 +2,7 @@
 // JSON line. No shell, network, media history or input emulation.
 using System;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Threading;
 using System.Collections.Generic;
@@ -136,6 +137,10 @@ internal static class WhaleMusic
             selected=list[pos];
             token++;
         }
+        if(command=="status"){
+            view.playing=selected.GetPlaybackInfo().PlaybackStatus==Status.Playing;
+            return view;
+        }
         if(command!="poll") {
             if(!known) view.error="changed";
             else if(command=="source") {
@@ -178,6 +183,46 @@ internal static class WhaleMusic
         }catch{}
         return view;
     }
+    // Windows exposes the default render device's scalar peak. No sound buffers are captured.
+    [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Endpoints {}
+    [ComImport,Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDevices {
+        void Skip();
+        void GetDefaultAudioEndpoint(int flow,int role,out IDevice device);
+    }
+    [ComImport,Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDevice {
+        void Activate(ref Guid iid,uint context,IntPtr args,[MarshalAs(UnmanagedType.IUnknown)]out object result);
+    }
+    [ComImport,Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IMeter { void GetPeakValue(out float peak); }
+    static IMeter meter;
+    static DateTime refreshMeter;
+    static int Peak(){
+        try{
+            if(DateTime.UtcNow>=refreshMeter){
+                refreshMeter=DateTime.UtcNow.AddSeconds(8);
+                if(meter!=null)Marshal.ReleaseComObject(meter);
+                meter=null;
+                IDevices devices=(IDevices)new Endpoints();
+                IDevice output=null;
+                try{
+                    devices.GetDefaultAudioEndpoint(0,1,out output);
+                    var iid=typeof(IMeter).GUID;
+                    object obj;
+                    output.Activate(ref iid,23,IntPtr.Zero,out obj);
+                    meter=(IMeter)obj;
+                }finally{
+                    if(output!=null)Marshal.ReleaseComObject(output);
+                    Marshal.ReleaseComObject(devices);
+                }
+            }
+            float value;
+            if(meter!=null){meter.GetPeakValue(out value);return (int)(1000*value);}
+        }catch{ }
+        return 0;
+    }
+
     [MTAThread]
     static int Main()
     {
@@ -186,6 +231,11 @@ internal static class WhaleMusic
         string line;
         while((line=Console.ReadLine())!=null) {
             if(line=="quit")break;
+            if(line=="meter"){
+                Console.WriteLine("~"+Peak());
+                Console.Out.Flush();
+                continue;
+            }
             View view;
             try{view=Process(line);}
             catch{

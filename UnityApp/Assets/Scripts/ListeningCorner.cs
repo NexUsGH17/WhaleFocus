@@ -72,6 +72,9 @@ namespace WhaleFocus
             }
             dark.Solid(new Vector3(0,.307f,.225f),1.54f,.37f,.026f,.006f,.003f);
             // The LP jackets vary in width and height, with paper labels on the spines.
+            wood.Draw(unit,"Walnut",oak);
+            dark.Draw(unit,"Cabinet",stain);
+            wood=new Sections();dark=new Sections();
             var albums=new Sections();
             var paper=new Sections();
             for(int i=0;i<23;i++)
@@ -85,6 +88,9 @@ namespace WhaleFocus
             albums.Draw(unit,"Jackets",fabric);
             paper.Draw(unit,"Labels",Mat(new Color(.84f,.72f,.58f),.13f));
             // Two-way speaker, fabric grille and a low-profile turntable.
+            wood.Draw(unit,"Red sleeves",oak);
+            dark.Draw(unit,"Dark sleeves",stain);
+            wood=new Sections();dark=new Sections();
             wood.Solid(new Vector3(-.615f,.661f,0),.204f,.289f,.222f,.018f,.008f);
             dark.Solid(new Vector3(-.615f,.661f,-.112f),.183f,.264f,.012f,.005f,.003f);
             GameObject Disc(string name,Vector3 p,float diameter,float length,Material mat,bool front=false)
@@ -96,6 +102,9 @@ namespace WhaleFocus
                 Disc("Driver",new Vector3(-.615f,y,-.125f),size*.85f,.01f,ink,true);
                 Disc("Dust cap",new Vector3(-.615f,y,-.132f),size*.36f,.009f,fabric,true);
             }
+            wood.Draw(unit,"Speaker shell",oak);
+            dark.Draw(unit,"Grille",stain);
+            wood=new Sections();dark=new Sections();
             wood.Solid(new Vector3(-.208f,.551f,0),.51f,.069f,.389f,.023f,.007f);
             dark.Solid(new Vector3(-.208f,.587f,0),.49f,.009f,.374f,.014f,.002f);
             Disc("Platter",new Vector3(-.26f,.598f,0),.337f,.015f,stain);
@@ -114,8 +123,8 @@ namespace WhaleFocus
             Disc("Lip",pot+Vector3.up*.169f,.216f,.012f,gold);
             Disc("Soil",pot+Vector3.up*.183f,.195f,.003f,ink);
             LeafSpray(room,unit.TransformPoint(pot+Vector3.up*.182f));
-            wood.Draw(unit,"Walnut",oak);
-            dark.Draw(unit,"Cabinet",stain);
+            wood.Draw(unit,"Plinth",oak);
+            dark.Draw(unit,"Baseplate",stain);
             metal.Draw(unit,"Brass pulls",gold);
             Contact(room,unit.position,2.32f,.86f);
             var center=unit.TransformPoint(new Vector3(.300f,.696f,-.031f));

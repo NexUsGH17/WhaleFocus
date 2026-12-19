@@ -48,6 +48,7 @@ namespace WhaleFocus
 
         HarborView harbor;
         WindowRain rain;
+        internal bool ShowDrops {get;set;}=true;
         WindowWeather air;
         internal float Cloud {get;private set;}
         internal float Snow {get;private set;}
@@ -351,7 +352,7 @@ namespace WhaleFocus
         {
             float dt = Time.unscaledDeltaTime;
             harbor?.Tick(dt);
-            rain?.Update(dt);
+            rain?.Update(dt,ShowDrops);
             air?.Tick(dt);
             if(goal!=brightness){
                 brightness=Mathf.MoveTowards(brightness,goal,dt*.55f);

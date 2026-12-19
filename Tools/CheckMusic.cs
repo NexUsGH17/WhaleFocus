@@ -109,10 +109,21 @@ internal static class CheckMusic
                     int id=state.token;
                     if(Send("source 0").error!="changed")throw new Exception("Stale token accepted");
                     Check(id,"play",s=>s.playing);
+                    var background=Send("status");
+                    if(!background.playing || !String.IsNullOrEmpty(background.artist) ||
+                        !String.IsNullOrEmpty(background.title))throw new Exception("Background status");
+                    adapter.StandardInput.WriteLine("meter");
+                    var peak=adapter.StandardOutput.ReadLineAsync();
+                    int value;
+                    if(!peak.Wait(5000) || peak.Result==null || !peak.Result.StartsWith("~") ||
+                        !int.TryParse(peak.Result.Substring(1),out value) || value<0 || value>1000)
+                        throw new Exception("Audio peak");
+                    Console.WriteLine("PASS playback status without metadata and output meter");
                     Check(id,"next",s=>s.title==prefix+"2");
                     Check(id,"prev",s=>s.title==prefix+"1");
                     Check(id,"seek",s=>s.seek && s.elapsed>=92000 && s.elapsed<94500);
                     Check(id,"pause",s=>!s.playing);
+                    if(Send("status").playing)throw new Exception("Background pause");
                     controls.PlaybackStatus=MediaPlaybackStatus.Closed;
                     controls.IsEnabled=false;
                     Thread.Sleep(500);

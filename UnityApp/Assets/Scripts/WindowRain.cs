@@ -110,10 +110,10 @@ namespace WhaleFocus
             Update(0);
         }
 
-        internal void Update(float dt)
+        internal void Update(float dt,bool visible=true)
         {
             level=Mathf.MoveTowards(level,target,dt*.35f);
-            renderer.enabled=level>0;
+            renderer.enabled=visible && level>0;
             if(!renderer.enabled) return;
             material.SetFloat("_Intensity",level);
             tick+=dt;

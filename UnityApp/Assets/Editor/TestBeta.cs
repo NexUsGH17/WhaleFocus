@@ -47,6 +47,25 @@ public static class TestBeta
             Require(copy.whiteKeys && copy.display==1 && copy.keyboard==4 && copy.mouse==2 &&
                 copy.headphones==3 && copy.desk==2 && copy.lighting==3,"outfit persistence");
             Require(RoomOutfit.Decode("{\"keyboard\":-1}").keyboard==0,"invalid preset");
+            var upgraded=RoomOutfit.Decode("{\"display\":2,\"keyboard\":3}");
+            Require(upgraded.display==2 && upgraded.keyboard==3 && upgraded.theme==0 &&
+                !upgraded.desktopSync && !upgraded.noRain && upgraded.deskSet==0 &&
+                upgraded.noClock && upgraded.noCalendar && upgraded.noNote && upgraded.noSnapshot &&
+                upgraded.surround==0 && upgraded.phone==2,"upgrade equipment");
+            var room=new RoomOutfit{cat=2,seat=1,theme=8,noSpeakers=true,hideSecond=true,photo="thumbnail"};
+            room.surround=1;room.wallArt=1;room.wallClock=2;room.noMoons=true;room.sideTable=true;
+            room.ChooseDesk(2);
+            var again=RoomOutfit.Decode(JsonUtility.ToJson(room));
+            Require(again.surround==1 && again.wallArt==1 && again.wallClock==2 && again.noMoons && again.sideTable &&
+                again.deskSet==2 && !again.noClock && !again.noSnapshot && again.phone==0,"wall and desk persistence");
+            again.ChooseDesk(0);
+            Require(again.surround==1 && again.noNote && again.phone==2 && again.photo=="thumbnail" && again.wallArt==1,
+                "tidying preserves the photograph and wall art");
+            Require(again.cat==2 && again.seat==1 && again.theme==8 && again.noSpeakers && again.hideSecond &&
+                again.photo=="thumbnail","decor persistence");
+            var bad=RoomOutfit.Decode("{\"display\":1,\"cat\":-1,\"theme\":10,\"chime\":9,\"surround\":3}");
+            Require(bad.display==1 && bad.cat==0 && bad.theme==0 && bad.chime==0 && bad.surround==0,"invalid decor");
+            Require(RoomLife.Themes.Length==CastModel.Ids.Length,"missing room theme");
             Debug.Log("BETA DISPLAY PASS 4 curved displays, room style and task handoff");
         }finally{UnityEngine.Object.DestroyImmediate(parent);}
     }

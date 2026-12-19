@@ -59,7 +59,7 @@ namespace WhaleFocus
         }
 
         static Material shade;
-        internal static void Contact(Transform parent, Vector3 pos, float width, float depth, float yaw=0)
+        internal static void Contact(Transform parent, Vector3 pos, float width, float depth, float yaw=0, string name="Contact")
         {
             if (!shade)
             {
@@ -74,7 +74,7 @@ namespace WhaleFocus
                 tex.Apply(true,true);
                 shade=new Material(shader){mainTexture=tex};
             }
-            var go=Group("Contact",parent,pos+Vector3.up*.001f,yaw);
+            var go=Group(name,parent,pos+Vector3.up*.001f,yaw);
             go.localRotation*=Quaternion.Euler(90,0,0);
             go.gameObject.AddComponent<MeshFilter>().sharedMesh=WindowSky.QuadMesh(new Vector2(width,depth),Color.white);
             var r=go.gameObject.AddComponent<MeshRenderer>();
@@ -94,6 +94,10 @@ namespace WhaleFocus
                 }
                 return group;
             }
+            Bundle("Macro pad",Vector3.zero,"stream_deck_pad","Deck shadow");
+            Bundle("Extras",Vector3.zero,"energy_can","Macro pad","Can shadow");
+            Bundle("Pens",Vector3.zero,"PenHolder","Ink","Lip","Pen shadow");
+            Bundle("Cactus",Vector3.zero,"plant_cactus_desk","Cactus shadow");
             Bundle("Reading stack",new Vector3(-1.162f,DeskTop,.955f),"ForeBooks","WhaleCharm","Bookmark").localScale=Vector3.one*.89f;
             var cup=new Vector3(-1.609f,DeskTop,1.128f);
             Bundle("Tea service",cup,"Mug","CupBadge","Tea","Steam").localScale=Vector3.one*.90f;
@@ -105,9 +109,9 @@ namespace WhaleFocus
         static void DressStudy(Transform desk, Transform room)
         {
             Contact(desk,new Vector3(-1.61f,DeskTop,1.128f),.23f,.18f);
-            Contact(desk,new Vector3(-1.79f,DeskTop,1.365f),.16f,.135f);
-            Contact(desk,new Vector3(-1.16f,DeskTop,.949f),.31f,.23f,-6);
-            Contact(desk,new Vector3(-1.16f,DeskTop+.074f*.89f,.95f),.155f,.107f);
+            Contact(desk,new Vector3(-1.79f,DeskTop,1.365f),.16f,.135f,name:"Pen shadow");
+            Contact(desk,new Vector3(-1.16f,DeskTop,.949f),.31f,.23f,-6,"Books shadow");
+            Contact(desk,new Vector3(-1.16f,DeskTop+.074f*.89f,.95f),.155f,.107f,name:"Charm shadow");
             Contact(desk,NotebookPos,.48f,.29f,NotebookYaw);
             var brass=Mat(new Color(.92f,.60f,.27f),.15f);
             var night=Mat(new Color(.09f,.11f,.24f),.12f);
@@ -129,11 +133,12 @@ namespace WhaleFocus
             }
             var edge=Mat(new Color(.28f,.21f,.19f));
             Box("Sill",room,new Vector3(WinX,WinY-WinH/2-.035f,WindowWallZ-.11f),new Vector3(WinW+.12f,.049f,.24f),edge);
+            var planter=Group("Desk fern",desk,Vector3.zero,0);
             var pot=new Vector3(-1.177f,DeskTop,2.316f);
-            Cyl("Pot",desk,pot+Vector3.up*.061f,Vector3.up,.134f,.122f,slate);
-            Cyl("PotLip",desk,pot+Vector3.up*.114f,Vector3.up,.141f,.012f,brass);
-            Contact(desk,pot,.24f,.19f);
-            LeafSpray(desk,pot+Vector3.up*.11f);
+            Cyl("Pot",planter,pot+Vector3.up*.061f,Vector3.up,.134f,.122f,slate);
+            Cyl("PotLip",planter,pot+Vector3.up*.114f,Vector3.up,.141f,.012f,brass);
+            Contact(planter,pot,.24f,.19f);
+            LeafSpray(planter,pot+Vector3.up*.11f);
             // A small enclosed warm light at the back of the desk.
             var lantern = new Vector3(-1.52f,DeskTop,2.29f);
             Contact(desk,lantern,.18f,.14f);

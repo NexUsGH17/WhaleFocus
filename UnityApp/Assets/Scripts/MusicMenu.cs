@@ -17,7 +17,11 @@ namespace WhaleFocus
         DesktopTrack track;
         bool waitingMusic;
         string pendingMusic;
-        float nextPoll, trackStamp;
+        float nextPoll, trackStamp, nextMeter, retryAt;
+        bool monitoring;
+        internal float OutputPeak {get;private set;}
+        internal bool DesktopPlaying=>music!=null && track!=null && track.playing;
+        bool RoomSync=>wardrobe && wardrobe.Saved!=null && wardrobe.Saved.desktopSync;
         static Sprite vinyl;
 
         static Sprite RecordSprite()
@@ -107,7 +111,7 @@ namespace WhaleFocus
             panel.gameObject.SetActive(false);
         }
 
-        void ConnectMusic()
+        void ConnectMusic(bool background=false)
         {
             DisconnectMusic();
             var path=Path.Combine(Path.GetDirectoryName(Application.dataPath),"WhaleMusic.exe");
@@ -117,13 +121,15 @@ namespace WhaleFocus
             }
             SetMusic(null);
             music=new DesktopMusic(path);
-            waitingMusic=music.Send("poll");
+            monitoring=background;
+            waitingMusic=music.Send(background?"status":"poll");
         }
 
         void DisconnectMusic()
         {
             music?.Dispose();
             music=null;
+            OutputPeak=0;
             track=null;
             waitingMusic=false;
             pendingMusic=null;
@@ -131,7 +137,8 @@ namespace WhaleFocus
 
         void CloseMusic()
         {
-            DisconnectMusic();
+            if(!RoomSync)DisconnectMusic();
+            else{monitoring=true;nextPoll=0;pendingMusic=null;}
             if (!musicMenu || !musicMenu.gameObject.activeSelf) return;
             musicMenu.gameObject.SetActive(false);
             if (atHeadphones) {
@@ -238,22 +245,40 @@ namespace WhaleFocus
 
         void UpdateMusic()
         {
-            if (music==null) return;
-            if (!musicMenu || !musicMenu.gameObject.activeInHierarchy) { CloseMusic(); return; }
+            if(!musicMenu)return;
+            bool opened=musicMenu.gameObject.activeInHierarchy;
+            if(!opened){
+                if(!RoomSync){if(music!=null)DisconnectMusic();return;}
+                if(music==null && Time.realtimeSinceStartup>=retryAt && !Application.isBatchMode){
+                    retryAt=Time.realtimeSinceStartup+15;
+                    ConnectMusic(true);
+                }
+            }
+            if(music==null)return;
             try {
                 if (!music.Receive(out string data)) throw new IOException();
                 float now=Time.realtimeSinceStartup;
                 if (data!=null) {
                     waitingMusic=false;
-                    SetMusic(JsonUtility.FromJson<DesktopTrack>(data));
-                    nextPoll=now+(track.count==0?2f:1f);
+                    if(data.Length>1 && data[0]=='~'){
+                        if(int.TryParse(data.Substring(1),out int peak))OutputPeak=Mathf.Clamp01(peak*.001f);
+                    }else{
+                        var t=JsonUtility.FromJson<DesktopTrack>(data);
+                        if(opened)SetMusic(t);
+                        else track=new DesktopTrack{playing=t.playing,count=t.count};
+                        if(!t.playing)OutputPeak=0;
+                        nextPoll=now+(t.count==0?2f:1f);
+                    }
                 }
-                if (!waitingMusic && (pendingMusic!=null || now>=nextPoll)) {
-                    if (!music.Send(pendingMusic??"poll")) throw new IOException();
+                bool meter=DesktopPlaying && now>=nextMeter;
+                if (!waitingMusic && (pendingMusic!=null || now>=nextPoll || meter)) {
+                    string command=pendingMusic??(now>=nextPoll?(monitoring?"status":"poll"):"meter");
+                    if(command=="meter")nextMeter=now+.055f;
+                    if (!music.Send(command)) throw new IOException();
                     waitingMusic=true;
                     pendingMusic=null;
                 }
-                if (track!=null && track.playing) {
+                if (opened && DesktopPlaying) {
                     record.Rotate(0,0,-32*Time.unscaledDeltaTime);
                     MusicProgress();
                 }

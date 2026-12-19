@@ -25,6 +25,16 @@ namespace WhaleFocus
 
         Transform record;
         float recordSpeed;
+        internal bool roomManaged;
+        internal bool Audible => IsEnabled && source && source.isPlaying;
+        readonly float[] sample=new float[128];
+        internal float Peak(){
+            if(!Audible)return 0;
+            source.GetOutputData(sample,0);
+            float v=0;
+            foreach(float s in sample)v=Mathf.Max(v,Mathf.Abs(s));
+            return Mathf.Clamp01(v*12f);
+        }
 
         void Start()
         {
@@ -87,7 +97,7 @@ namespace WhaleFocus
             bool typing = selected != null && selected.GetComponentInParent<InputField>() != null;
             if (!WhaleFocus.Ai.ProjectAgent.Open && !typing && Input.GetKeyDown(KeyCode.M)) SetEnabled(!IsEnabled);
             StepFade(Time.unscaledDeltaTime);
-            if (record)
+            if (record && !roomManaged)
             {
                 // 33 1/3 rpm. Spin up and coast to a stop with the audio fade.
                 float target = source && source.isPlaying && IsEnabled ? 200f : 0f;

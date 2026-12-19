@@ -692,7 +692,7 @@ namespace WhaleFocus
             {
                 if ((Ai.ProjectAgent.Open && !Ai.ProjectAgent.AtDesk) || SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || IsTyping()) return;
                 if (Ai.ProjectAgent.AtDesk && Input.GetKeyDown(KeyCode.Escape)) ClosePopups();
-                if(Dressing)return;
+                if(Dressing){if(Input.GetKeyDown(KeyCode.Escape))EndWardrobe(false);return;}
                 if(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)||Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt))return;
                 if (Input.GetKeyDown(KeyCode.Space)) PressPrimary();
                 if (Input.GetKeyDown(KeyCode.F3) && !Ai.ProjectAgent.Open) ToggleCleanRoom();
@@ -976,7 +976,7 @@ namespace WhaleFocus
 
         // ---------------- 字体 / 贴图 ----------------
 
-        static Font UiFont()
+        internal static Font UiFont()
         {
             if (s_font != null) return s_font;
             s_font = Font.CreateDynamicFontFromOSFont(
