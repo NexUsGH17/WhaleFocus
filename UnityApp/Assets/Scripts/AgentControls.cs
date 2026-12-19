@@ -22,6 +22,8 @@ namespace WhaleFocus
             blocker.raycastTarget=true;
             var agent=overlay.gameObject.AddComponent<ProjectAgent>();
             agent.ai=service;
+            var stage=overlay.gameObject.AddComponent<AgentScene>();
+            stage.Bind(agent,app,font);
             var card=MakeRect("Workspace",overlay);
             Place(card,Vector2.one*.5f,Vector2.one*.5f,Vector2.zero,new Vector2(920,760));
             var surface=UiTheme.CardBg;surface.a=1;
@@ -163,7 +165,7 @@ namespace WhaleFocus
             inputBack.raycastTarget=true;
             var prompt=inputRect.gameObject.AddComponent<InputField>();
             prompt.targetGraphic=inputBack;
-            prompt.characterLimit=200;
+            prompt.characterLimit=1200;
             var entryText=At(MakeLabel("Goal",inputRect,font,14,UiTheme.Body,TextAnchor.MiddleLeft),9,0,240,44);
             entryText.supportRichText=false;
             entryText.raycastTarget=false;
@@ -172,50 +174,70 @@ namespace WhaleFocus
             hint.text="输入任务，或 /find 关键词";
             hint.raycastTarget=false;prompt.placeholder=hint;
             var go=Tool("Submit","执行",277,176,71,out var goText);
-            var minimize=ButtonAt("Dock","桌边模式",610,318,144,()=>{
-                if(service.Busy){ShowNotice("等聊天回复结束后再进入桌边模式");return;}
-                if(agent.NeedsReview || !agent.Dock())return;
-                if(!agent.Running && string.IsNullOrEmpty(prompt.text) && string.IsNullOrEmpty(agent.Summary))
+            ButtonAt("Dock","回到桌边",610,318,144,()=>{
+                if(service.Busy){ShowNotice("等聊天回复结束后再回桌边");return;}
+                if(agent.NeedsReview || agent.Running || string.IsNullOrWhiteSpace(agent.folder.text))agent.ShowDesk();
+                else if(!agent.Dock())return;
+                if(!agent.Running && !agent.NeedsReview && string.IsNullOrEmpty(prompt.text) && string.IsNullOrEmpty(agent.Summary))
                     prompt.text=agent.task.text;
             });
             At(agent.status.rectTransform,440,318,165,40);
             agent.status.resizeTextForBestFit=true;agent.status.resizeTextMinSize=11;agent.status.resizeTextMaxSize=14;
-            bool wasRunning=false,wasPending=false,preferDesk=false;
+            var approveText=agent.apply.transform.Find("Label").GetComponent<Text>();
+            var rejectText=agent.reject.transform.Find("Label").GetComponent<Text>();
+            bool NeedFolder()=>string.IsNullOrWhiteSpace(agent.ProjectName);
             void Repaint()
             {
                 if(!ProjectAgent.Open)return;
                 bool review=agent.NeedsReview,busy=agent.Running;
                 agentFields.Enable(!busy && !review);
-                if((review&&!wasPending)||(wasRunning&&!busy)){
-                    var look=FindAnyObjectByType<LookAtCamera>();
-                    if(look)look.Acknowledge(!review);
-                }
-                wasPending=review;wasRunning=busy;
-                if(review && ProjectAgent.AtDesk){agent.Expand();return;}
                 bool small=ProjectAgent.AtDesk;
-                if(small)preferDesk=true;
                 sheet.alpha=small?0:1;sheet.interactable=sheet.blocksRaycasts=!small;
                 desk.gameObject.SetActive(small);
                 chatBar.SetActive(false);bubbles.SetActive(false);
-                minimize.interactable=!review;
+                approveText.text=agent.Reverting?"确认撤销":"确认写入";
+                rejectText.text=review?"放弃改动":"停止任务";
+                title.text=review?"待确认":busy?"进行中":"Agent";
+                stage.Refresh();
                 if(!small)return;
+                bool connect=NeedFolder();
                 string project=agent.ProjectName??"";
-                if(project.Length>12)project=project.Substring(0,11)+"…";
-                heading.text=(agent.Editing?"改写待审":"只读")+"  /  "+project;
-                detail.text=busy?agent.Activity+"  ·  "+agent.status.text+"\n可随时停止 · 写入前会请你确认":
-                    string.IsNullOrEmpty(agent.Summary)?"自然语言任务会发送相关代码并消耗 token。\n本地浏览可用 /list、/read、/find。":
-                    agent.Summary.Length>62?agent.Summary.Substring(0,61)+"…":agent.Summary;
-                expandText.text=busy?"查看进度":"工作区";
-                prompt.interactable=go.interactable=!busy;
-                followDesk.interactable=!busy && agent.CanFollow;
-                stop.interactable=busy || agent.CanFollow || !string.IsNullOrEmpty(agent.Summary);
-                stopText.text=busy?"停止任务":"清空会话";
-                leave.interactable=!busy;
+                if(project.Length>13)project=project.Substring(0,12)+"…";
+                heading.text=connect?"项目助手":(review?"待确认":agent.Editing?"改写":"只读")+"  /  "+project;
+                heading.color=review?new Color(1,.8f,.45f):UiTheme.Cyan;
+                bool compact=busy||review;
+                At(desk,0,compact?104:26,360,compact?150:228);
+                At(detail.rectTransform,14,compact?35:43,332,compact?52:74);
+                detail.text=busy?"我在"+agent.Activity+" · "+agent.Target+"\n"+(agent.Local?"本地浏览":("第 "+agent.Step+" 次请求，最多 6 次")):
+                    review?agent.Brief+"\n还没有写入，请先查看改动。":
+                    !string.IsNullOrEmpty(agent.Brief)?agent.Brief:
+                    !string.IsNullOrEmpty(agent.Summary)?agent.Summary:
+                    connect?"先把项目文件夹的完整路径发给我。\n只选可以共享的目录。":"输入 /list 在本地查看目录。自然语言任务会将相关代码发给所选模型并消耗额度。";
+                expandText.text=review?"查看改动":busy?"查看进度":!string.IsNullOrEmpty(agent.Brief)?"查看结果":"工作区";
+                hint.text=connect?@"粘贴路径，如 D:\Projects\MyApp":"输入任务，或 /find 关键词";
+                goText.text=connect?"连接":"执行";
+                inputRect.gameObject.SetActive(!compact);
+                go.gameObject.SetActive(!compact);
+                prompt.interactable=go.interactable=!busy && !review;
+                followDesk.gameObject.SetActive(!compact);
+                followDesk.interactable=!busy && !connect && agent.CanFollow;
+                stop.interactable=busy || review || agent.CanFollow || !string.IsNullOrEmpty(agent.Summary);
+                stopText.text=review?"放弃改动":busy?"停止任务":"清空会话";
+                leave.gameObject.SetActive(!compact);
+                At(expand.GetComponent<RectTransform>(),12,compact?94:123,compact?192:96,compact?40:32);
+                At(stop.GetComponent<RectTransform>(),216,compact?94:123,132,compact?40:32);
             }
             void Submit(bool followUp)
             {
                 if(!ProjectAgent.AtDesk||agent.Running||agent.NeedsReview)return;
                 if(string.IsNullOrWhiteSpace(prompt.text)){prompt.ActivateInputField();return;}
+                if(NeedFolder()){
+                    string path=prompt.text.Trim().Trim('"');
+                    agent.folder.text=path;
+                    if(agent.Dock())prompt.text="";
+                    else {prompt.text=path;Repaint();}
+                    return;
+                }
                 if(agent.Submit(prompt.text,followUp))prompt.text="";
             }
             go.onClick.AddListener(()=>Submit(false));
@@ -223,8 +245,13 @@ namespace WhaleFocus
             prompt.onEndEdit.AddListener(_=>{
                 if(Input.GetKeyDown(KeyCode.Return)||Input.GetKeyDown(KeyCode.KeypadEnter))Submit(false);
             });
-            expand.onClick.AddListener(agent.Expand);
-            stop.onClick.AddListener(()=>{if(agent.Running)agent.Cancel();else agent.ResetThread();});
+            expand.onClick.AddListener(()=>{
+                if(!agent.Running && !agent.NeedsReview && !NeedFolder() && !string.IsNullOrWhiteSpace(prompt.text)){
+                    agent.task.text=prompt.text;prompt.text="";
+                }
+                agent.Expand();
+            });
+            stop.onClick.AddListener(()=>{if(agent.Running || agent.NeedsReview)agent.Cancel();else agent.ResetThread();});
             leave.onClick.AddListener(agent.Close);
             var companion=GetComponent<CompanionMode>();
             if(companion)agent.Completed=companion.ProjectFinished;
@@ -234,11 +261,10 @@ namespace WhaleFocus
                 desk.gameObject.SetActive(false);prompt.text="";
                 sheet.alpha=1;sheet.interactable=sheet.blocksRaycasts=true;
                 chatBar.SetActive(true);bubbles.SetActive(true);
-                wasPending=wasRunning=false;
+                title.text="Agent";
             };
-            agent.folder.onValueChanged.AddListener(_=>{prompt.text="";preferDesk=false;});
+            agent.folder.onValueChanged.AddListener(_=>prompt.text="");
             service.ProviderChanged+=()=>{
-                preferDesk=false;
                 if(agent && ProjectAgent.Open)agent.Close();
             };
             open.onClick.AddListener(()=>{
@@ -250,7 +276,8 @@ namespace WhaleFocus
                 BindAgent();
                 overlay.SetAsLastSibling();
                 overlay.gameObject.SetActive(true);
-                if(preferDesk && !string.IsNullOrWhiteSpace(agent.folder.text))agent.Dock();
+                service.panel.ProjectLine(null);
+                agent.ShowDesk();
             });
         }
     }

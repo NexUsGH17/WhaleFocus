@@ -22,29 +22,68 @@ public static class TestBeta
 
     static void CheckDisplay()
     {
-        var prefab=UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/StreamerAlt/Resources/alt_monitor_dual.prefab");
         var parent=new GameObject("Temporary test room");
         try{
-            var rack=UnityEngine.Object.Instantiate(prefab,parent.transform);
-            rack.transform.localScale=Vector3.one*1.325f;
-            DeskDisplay.FitStand(rack.transform,.75f,.875f);
-            DeskDisplay.Apply(rack.transform);
-            int n=0;
-            foreach(var r in rack.GetComponentsInChildren<MeshRenderer>()){
-                if(r.sharedMaterial.name=="screen_desktop"){
-                    Require(Mathf.Abs(r.bounds.min.y-.92f)<.0002f,"screen clearance");
-                    bool right=r.name.EndsWith(".001");
-                    Require(r.sharedMaterial.mainTexture.name==(right?"Desk image Codex.png":"DesktopDusk"),"display side");
-                    n++;
-                }
-                if(r.name=="ніжка"||r.name=="ніжка.001"){
-                    Require(Mathf.Abs(r.bounds.min.y-(r.name=="ніжка"?.875f:.75f))<.0002f,"foot");
-                    n++;
-                }
+            var monitor=WideMonitor.Build(parent.transform);
+            var r=DeskDisplay.Screen;
+            Require(r && r.transform.IsChildOf(monitor),"monitor not bound");
+            var task=new MaterialPropertyBlock();
+            task.SetTexture("_MainTex",Texture2D.whiteTexture);
+            r.SetPropertyBlock(task);
+            for(int model=0;model<4;model++){
+                WideMonitor.Select(monitor,model);
+                Require(DeskDisplay.Screen==r,"switched live renderer");
+                r.GetPropertyBlock(task);
+                Require(task.GetTexture("_MainTex")==Texture2D.whiteTexture,"lost live task");
+                float radius=model==2?1.8f:1;
+                float ratio=(model<2?32:model==2?21:16)/9f;
+                Require(Mathf.Abs(r.sharedMaterial.GetFloat("_PanelRatio")-ratio)<.003f,"display layout");
+                CheckPanel(monitor,r,radius,ratio);
             }
-            Require(n==4,"missing display meshes");
-            Debug.Log("BETA DISPLAY PASS screens=2 feet=2");
+            r.SetPropertyBlock(null);
+            WideMonitor.Select(monitor,0);
+            var style=new RoomOutfit{display=1,keyboard=4,mouse=2,headphones=3,desk=2,whiteKeys=true,lighting=3};
+            var copy=RoomOutfit.Decode(JsonUtility.ToJson(style));
+            Require(copy.whiteKeys && copy.display==1 && copy.keyboard==4 && copy.mouse==2 &&
+                copy.headphones==3 && copy.desk==2 && copy.lighting==3,"outfit persistence");
+            Require(RoomOutfit.Decode("{\"keyboard\":-1}").keyboard==0,"invalid preset");
+            Debug.Log("BETA DISPLAY PASS 4 curved displays, room style and task handoff");
         }finally{UnityEngine.Object.DestroyImmediate(parent);}
+    }
+
+    static void CheckPanel(Transform monitor,Renderer r,float radius,float ratio)
+    {
+        var mesh=r.GetComponent<MeshFilter>().sharedMesh;
+        var v=mesh.vertices;
+        var uv=mesh.uv;
+        float length=0;
+        for(int i=0;i<v.Length;i+=2){
+            var radial=new Vector2(v[i].x,v[i].z-radius);
+            Require(Mathf.Abs(radial.magnitude-radius)<.00001f,"display curvature");
+            Require(uv[i].y==0 && uv[i+1].y==1,"upright UVs");
+            if(i==0)continue;
+            Require(uv[i].x<uv[i-2].x,"uninterrupted left-to-right desktop");
+            length+=Vector3.Distance(v[i],v[i-2]);
+        }
+        Require(Mathf.Abs(length/mesh.bounds.size.y-ratio)<.003f,"native aspect");
+        Require(r.bounds.min.y>SceneFactory.RiserTop+.03f,"shelf clearance");
+        var mat=r.sharedMaterial;
+        Require(mat.mainTexture.name=="Desk image Codex.png" && mat.HasProperty("_Desktop"),"desktop windows");
+        // The upper arm reaches beyond the shelf to pivot the display.
+        // Test the actual footprint in the desk plane, including both feet.
+        var stand=monitor.Find("Swivel stand").GetComponent<MeshFilter>();
+        var contact=new Bounds();
+        int touches=0;
+        foreach(var vertex in stand.sharedMesh.vertices){
+            var p=monitor.InverseTransformPoint(stand.transform.TransformPoint(vertex));
+            Require(p.y>=SceneFactory.RiserTop-.0003f,"stand through shelf");
+            if(p.y>SceneFactory.RiserTop+.035f)continue;
+            Require(p.x>=-2.33f && p.x<=-2f && p.z>=.85f && p.z<=2.05f,"stand footprint "+p);
+            if(p.y>SceneFactory.RiserTop+.0003f)continue;
+            if(touches++==0)contact=new Bounds(p,Vector3.zero);
+            else contact.Encapsulate(p);
+        }
+        Require(touches>0 && contact.size.x>.25f && contact.size.z>.4f,"feet and heel meet shelf");
     }
 
     static void CheckDay()

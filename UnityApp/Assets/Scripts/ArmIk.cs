@@ -24,6 +24,7 @@ namespace WhaleFocus
         Vector3 homeCup,homeMouse;
         CastModel model;
         CastHands hands;
+        DeskWardrobe gear;
         void Start()
         {
             motion=GetComponent<CompanionMotion>();
@@ -35,6 +36,7 @@ namespace WhaleFocus
             if(!desk)return;
             mug=desk.Find("Tea service");
             mouse=desk.Find("mouse_gaming");
+            gear=desk.GetComponent<DeskWardrobe>();
             if(mug)homeCup=mug.position;
             if(mouse)homeMouse=mouse.position;
         }
@@ -215,6 +217,7 @@ namespace WhaleFocus
         /// </summary>
         void Type(float progress)
         {
+            float keyOffset=gear?gear.KeyOffset:0;
             var kb = SceneFactory.KeyboardDeskPos;
             var ms = SceneFactory.MouseDeskPos;
             var neck = Bone("Neck");
@@ -234,7 +237,7 @@ namespace WhaleFocus
 
             // Left: home row on the left half, fingers toward the keys, turned slightly inward.
             var keyFinger = Quaternion.AngleAxis(KeyFingerYaw, Vector3.up) * fwd;   // +yaw turns toward her right
-            var keyContact = new Vector3(kb.x, KeyTop, kb.z) + across * KeyInward - fwd * KeyToward;
+            var keyContact = new Vector3(kb.x, KeyTop+keyOffset, kb.z) + across * KeyInward - fwd * KeyToward;
             var leftWrist = keyContact - keyFinger * KeyWristBack * FocusMotion.SeatedScale + Vector3.up * KeyWristUp;
             // Change rows between short runs of keystrokes. The wrist floats
             // slightly during the reach and settles before the next press.
@@ -249,7 +252,7 @@ namespace WhaleFocus
                                   + Vector3.up * (0.003f * lift));
             // Right: palm over the mouse, fingers along her forward.
             var mouseFinger = fwd;
-            var mouseContact = new Vector3(ms.x, MouseTop, ms.z) - across*.012f;
+            var mouseContact = new Vector3(ms.x, MouseTop+(gear?gear.MouseOffset:0), ms.z) - across*.012f;
             var rightWrist = mouseContact - mouseFinger * MouseWristBack * FocusMotion.SeatedScale + Vector3.up * MouseWristUp;
             float drag = Move(t, 8.70f, 9.07f) - Move(t, 9.65f, 10.14f);
             float click = Move(t, 9.21f, 9.29f) - Move(t, 9.34f, 9.46f);
@@ -262,7 +265,7 @@ namespace WhaleFocus
             // the edge. Losing contact must never route it back via the mouse.
             float keys=(phrase?.Keys??0)*Move(progress,.46f,.88f);
             var rightKey=kb-across*.085f-fwd*.020f;
-            rightKey.y=KeyTop+KeyWristUp;
+            rightKey.y=KeyTop+keyOffset+KeyWristUp;
             rightWrist=Vector3.Lerp(rightWrist,rightKey-fwd*.085f,keys)
                 +Vector3.up*(.114f*keys*(1-keys));
             mouseFinger=Quaternion.AngleAxis(-8f*keys,Vector3.up)*fwd;
@@ -284,7 +287,7 @@ namespace WhaleFocus
             TypeArm("Right", rightWrist, -outward, mouseFinger, MouseFingerPitch);
 
             if(hands)hands.input=new CastHands.InputPose{
-                desk=Move(progress,.16f,.86f),contact=contact,keys=keys,click=click,
+                desk=Move(progress,.16f,.86f),keyOffset=keyOffset,contact=contact,keys=keys,click=click,
                 leftPress=new Vector3(Press(t,LeftIndex),Press(t,LeftMiddle),Press(t,LeftRing))*active,
                 rightPress=new Vector3(Press(t,RightIndex),Press(t,RightMiddle),Press(t,RightRing))*keys*active
             };

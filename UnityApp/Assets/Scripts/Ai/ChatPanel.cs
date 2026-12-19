@@ -522,6 +522,14 @@ namespace WhaleFocus.Ai
             speech.AttachTo(SpeechBubble.HeadOf(actor));
         }
 
+        // Project reports are ephemeral. They never enter the chat thread.
+        internal void ProjectLine(string line)
+        {
+            if(string.IsNullOrEmpty(line)){if(speech)speech.Hide();return;}
+            EnsureSpeech();
+            speech.Show(line);
+        }
+
         void SyncSpeech()
         {
             EnsureSpeech();

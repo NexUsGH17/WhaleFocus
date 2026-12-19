@@ -9,6 +9,8 @@ namespace WhaleFocus
     /// </summary>
     public class WhaleFocusApp : MonoBehaviour
     {
+        internal bool AppearancePinned { get; set; }
+
         [Header("挂载")]
         public Transform characterRoot;
         public Transform chairRoot;     // 转椅：按她大腿朝向自动对齐，椅背始终在背后
@@ -19,7 +21,7 @@ namespace WhaleFocus
 
         [Header("专注时连人带椅滑向键盘（世界坐标偏移，随转身缓动）")]
         public Vector3 focusSlide;
-        Vector3 characterHome, chairHome;
+        Vector3 characterHome;
         bool homeSet;
 
         [Header("转身")]
@@ -194,8 +196,7 @@ namespace WhaleFocus
 
         void LateUpdate() { }
 
-        /// <summary>凳子：不需要按朝向对齐，留空接口给以后换真正的转椅。</summary>
-        public void AlignChair() { }
+        public void AlignChair() => Slide();
 
         /// <summary>跨过零点就把今日计数清零，不用重启。</summary>
         void CheckNewDay()
@@ -223,37 +224,41 @@ namespace WhaleFocus
                 e.y=Mathf.LerpAngle(idleYaw,focusYaw,transition.Turn);
                 characterRoot.eulerAngles=e;
             }
-            // 椅子跟着她转：专注时一起转向显示器
-            if (chairRoot != null && characterRoot != null)
-                chairRoot.rotation = Quaternion.Euler(0f, characterRoot.eulerAngles.y, 0f);
             Slide();
         }
 
         /// <summary>连人带椅按独立滑动曲线 在原位与"贴桌"位之间滑动（挂机时回原位）。</summary>
         Transform fittedActor;
-        float seatDepth;
+        float depth,settle;
         void Slide()
         {
-            if (!homeSet)
-            {
-                if (characterRoot != null) characterHome = characterRoot.position;
-                if (chairRoot != null) chairHome = chairRoot.position;
-                homeSet = true;
+            if(!characterRoot)return;
+            if(!homeSet){
+                characterHome=characterRoot.position;
+                homeSet=true;
             }
-            var offset = focusSlide * transition.Roll;
-            if (characterRoot != null) characterRoot.position = characterHome + offset;
-            if (chairRoot && characterRoot){
-                if(fittedActor!=characterRoot){
-                    fittedActor=characterRoot;
-                    // Position the cushion under the hips without moving the hands off the desk.
-                    // Longer hair and capes need additional room at the lumbar support.
-                    seatDepth=characterRoot.GetComponent<CastModel>()?.Id switch {
-                        "deepseek"=>.099f, "openai"=>.115f, "claude"=>.046f, "glm"=>.032f,
-                        "kimi"=>.032f, "qwen"=>.096f, "gemini"=>.022f, "xai"=>.036f, _=>0f
-                    };
-                }
-                chairRoot.position=chairHome+offset-chairRoot.right*(seatDepth+.026f*transition.Roll);
+            characterRoot.position=characterHome+focusSlide*transition.Roll;
+            if(!chairRoot)return;
+            // The imported chair's pivot is forward of the centre of the cushion.
+            // Follow the pelvis, including the first frame and changes of outfit.
+            chairRoot.rotation=Quaternion.Euler(0,characterRoot.eulerAngles.y,0);
+            if(fittedActor!=characterRoot){
+                fittedActor=characterRoot;
+                var id=characterRoot.GetComponent<CastModel>()?.Id;
+                depth=id switch {
+                    "openai"=>.110f, "deepseek" or "qwen"=>.100f,
+                    "xai"=>.084f, _=>.075f
+                };
+                settle=id switch {
+                    "deepseek" or "openai" or "qwen" => .032f,
+                    "gemini" => .045f, _=>.052f
+                };
             }
+            var contact=characterRoot.position;
+            contact.y=SceneFactory.ChairSpot.y;
+            var rear=chairRoot.right;
+            chairRoot.position=contact-rear*(depth+settle*transition.Roll);
+            Shader.SetGlobalVector("_WFChair", new Vector4(chairRoot.position.x,chairRoot.position.z,rear.x,rear.z));
         }
     }
 }

@@ -1,4 +1,4 @@
-WhaleFocus 0.9.4  ·  制作与署名
+WhaleFocus 0.9.5  ·  制作与署名
 ===================================
 
 Ucore 优可工作室
@@ -51,9 +51,12 @@ CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
 
 房间与物件素材由项目方提供，包含 RoomProps、StreamerRoom、StreamerAlt、StreamerAlt2、StudyRoom。
 天空贴图由项目方提供，包含晴天、满月夜、阴天和夕阳。场景布局、材质调整、日夜照明、
-城市水岸、动态天气、角色程序动作和显示器适配由 WhaleFocus contributors 完成。
+城市水岸、动态天气、角色程序动作和显示器建模由 WhaleFocus contributors 完成。
 
-右屏静态画面来自 OpenAI 的 Codex for Windows 官方截图，经格式转换和屏幕映射。
+新增的桌面设备由 WhaleFocus contributors 以程序建模。显示器外观参考 Samsung Odyssey G9、Neo G9、G7。
+键盘外观参考 CHERRY MX 系列，鼠标外观参考 Razer Viper V3 Pro、Logitech G PRO X Superlight 2。
+耳机为参考 ROG、拜亚动力和索尼头戴耳机设计的风格化模型，各品牌名称只用于说明外观参考。
+屏幕静态画面来自 OpenAI 的 Codex for Windows 官方截图，经格式转换和屏幕映射。
 https://developers.openai.com/images/codex/windows/codex-windows-dark.webp
 https://developers.openai.com/codex/changelog/
 

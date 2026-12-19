@@ -26,6 +26,21 @@ Shader "WhaleFocus/Portrait"
         #include "UnityCG.cginc"
         float4 _LockLeft, _LockRight;
         float _Bangs;
+        float4 _WFChair;
+        // Apply the same smooth cushion limit to the visible mesh and its shadow.
+        // Only the low rear locks reach this surface. The side tails can spill past it.
+        void Cushion(inout float4 position, float3 bind) {
+            float weight=smoothstep(.035,.096,-bind.z)*(1-smoothstep(1.04,1.19,bind.y));
+            UNITY_BRANCH if(weight<=0) return;
+            float3 world=mul(unity_ObjectToWorld,position).xyz;
+            float2 along=world.xz-_WFChair.xy;
+            float across=abs(dot(along,float2(-_WFChair.w,_WFChair.z)));
+            float depth=dot(along,_WFChair.zw);
+            float over=max(0,depth-.188+.044*smoothstep(.52,1.08,world.y));
+            float push=weight*(1-smoothstep(.165,.269,across))*over*over/(over+.049);
+            float3 delta=float3(_WFChair.z,0,_WFChair.w)*push;
+            position.xyz-=mul((float3x3)unity_WorldToObject,delta);
+        }
 
         // Integrate three unit tangents from the pinned root. The hanging
         // length stays constant when the ends trail a turn or lift in a gust.
@@ -64,6 +79,8 @@ Shader "WhaleFocus/Portrait"
             #pragma target 3.0
 
             sampler2D _MainTex;
+            float4 _WFTaskLight, _WFWindow;
+            half3 _WFSkyTint;
             half3 _EmissionColor;
             half _Day, _Desk, _Sculpt, _WhaleHair, _QwenHair;
             float4 _LipLine, _Expression;
@@ -84,10 +101,13 @@ Shader "WhaleFocus/Portrait"
                 float3 v : TEXCOORD2;
                 half4 mask : TEXCOORD3;
                 float4 rest : TEXCOORD4;
+                float3 world : TEXCOORD5;
             };
             Varyings vert(Attributes a) {
                 Varyings o;
                 MoveLocks(a.vertex,a.normal,a.rest.xyz,a.locks);
+                Cushion(a.vertex,a.rest.xyz);
+                o.world=mul(unity_ObjectToWorld,a.vertex).xyz;
                 o.pos=UnityObjectToClipPos(a.vertex);
                 o.n=UnityObjectToWorldNormal(a.normal);
                 o.v=WorldSpaceViewDir(a.vertex);
@@ -261,16 +281,29 @@ Shader "WhaleFocus/Portrait"
                 }
                 half luma=dot(paint,half3(.24,.65,.11));
                 paint=lerp(luma.xxx,paint,1.04+.09*eyes);
-                // Broad soft key from the table, cool fill from the window.
-                half key=dot(N,half3(-.75,.64,-.16));
-                half side=dot(N,half3(.28,.48,.83));
-                half wrap=smoothstep(-.33,.39,key);
-                half light=.29*wrap+.47*saturate(.48+.55*key)+.24*saturate(.5+.55*N.y);
-                light=lerp(light,.73+.19*key,face);
-                half3 tint=lerp(half3(.621,.625,.732),half3(1.075,1.039,1.022),light);
-                tint*=lerp(half3(.858,.85,.95),half3(.976,.981,1),_Day);
-                tint+=(_EmissionColor-half3(.132,.116,.143))*.72;
-                tint+=half3(.006,.02,.034)*_Desk*wrap;
+                // A finite pool of amber light by the desk and a wider window source.
+                float3 toLamp=_WFTaskLight.xyz-i.world;
+                half lamp=saturate(_WFTaskLight.w*1.42/(.76+1.75*dot(toLamp,toLamp)));
+                half3 L=normalize(toLamp+float3(0,.0001,0));
+                half3 sky=normalize(_WFWindow.xyz+half3(.09,.24,.34));
+                half side=dot(N,sky);
+                half key=dot(N,L);
+                half wrap=smoothstep(-.30,.63,key);
+                half window=smoothstep(-.36,.73,side);
+                half light=.27+.24*saturate(N.y+.42)+.25*window+.24*wrap;
+                half night=1-_Day;
+                half3 tint=lerp(half3(.418,.444,.595),half3(1.017,.994,1.035),light);
+                // Folds fall into the chair's shadow below the lamp. Keep the
+                // near cheek and white fabrics distinct from the dark water.
+                half lap=smoothstep(.53,1.21,i.world.y);
+                tint*=1-night*(.108+.113*(1-lap));
+                tint+=(_EmissionColor-half3(.132,.116,.143))*.64;
+                half warmPool=lamp*(.11+.89*wrap);
+                tint+=warmPool*half3(.48,.241,.046);
+                tint+=window*lerp(half3(.012,.099,.22),_WFSkyTint*.202,_Day);
+                tint+=_Day*half3(.055,.056,.041);
+                tint+=half3(.018,.047,.073)*_Desk*wrap;
+                tint=lerp(tint,tint*.68+half3(.332,.309,.338),face*(1-hair));
                 half3 color=paint*tint;
                 half grazing=1-saturate(dot(N,V));
                 half edge=smoothstep(.49,.93,grazing);
@@ -278,7 +311,8 @@ Shader "WhaleFocus/Portrait"
                 // Keep enough contact tone at folds, cuffs and adjacent fingers.
                 color*=1-_Sculpt*i.mask.w*half3(.22,.207,.17);
                 color*=1-edge*(1-face)*(.152-.065*hair);
-                color+=half3(.63,.84,1)*rim*(.66+.34*_Day);
+                color+=half3(.54,.79,1)*rim*(1.14+.24*_Day);
+                color+=half3(1,.63,.29)*edge*warmPool*(.096+.18*hair)*(1-face);
                 // Wide sheen along the crown, no sparkle on cloth or skin.
                 half sheen=smoothstep(.69,.98,dot(N,normalize(V+half3(-.46,.80,.37))));
                 color+=half3(.84,.91,1)*sheen*hair*(.064-.028*luma);
@@ -301,6 +335,28 @@ Shader "WhaleFocus/Portrait"
                 half3 reflected=lerp(half3(.44,.57,.86),half3(.88,.90,1),_Day);
                 color+=shine*lerp(paint,reflected,.69)*(.127-.071*luma);
                 color+=fibers*flank*(1-crown)*lerp(paint,reflected,.46)*(.027+.029*_Day);
+                // Separate clumps through the original pigment, preserving the strand
+                // direction baked into each portrait. Break up the moving highlight
+                // with the local normal rather than painting stripes onto the UV seams.
+                half rear=fibers*smoothstep(.004,.087,-p.z)*(1-face);
+                half fold=dot(paint-low,half3(.31,.56,.13));
+                half3 bisector=normalize(V+L);
+                half arc=dot(N,bisector);
+                half glint=smoothstep(.54,.98,arc);
+                float flow=p.y+.075*p.x+.028*sin(p.x*21+4*p.y)+.041*N.y;
+                half band=1-smoothstep(.012,.102,abs(flow-1.196));
+                half lower=1-smoothstep(.006,.089,abs(flow-.891));
+                // Fine streaks bend with the broad locks in bind space. Attenuate
+                // frequencies below two pixels to keep them still at room distance.
+                float along=p.x+.34*p.z+.011*sin(9*p.y+14*p.x)+.0035*sin(21*p.y-27*p.z);
+                float aa=abs(ddx(along))+abs(ddy(along));
+                half thread=(sin(324*along+sin(74*p.x))+.51*sin(757*along+32*p.z)*(1-smoothstep(.002,.005,aa)))
+                            *(1-smoothstep(.004,.009,aa));
+                half comb=saturate(.53+.37*N.y+fold*3+.17*thread);
+                half glimmer=(.58*band+.27*lower+.25*glint)*(.32+.68*comb);
+                color+=rear*(paint*(.29*(light-.68)-.082+.038*thread)+clamp(fold*1.6,-.07,.07));
+                color+=rear*glimmer*(half3(1,.70,.42)*warmPool+.66*reflected*(.22+.78*window))*(.46-.117*luma);
+                color*=1-rear*.21*(1-smoothstep(.55,.90,i.world.y));
                 // Small highlights in the iris reflect the window, independent
                 // of the broad cheek shading on the surrounding geometry.
                 half3 jewel=Iris(paint,pixel,eyes,V);
@@ -351,6 +407,7 @@ Shader "WhaleFocus/Portrait"
             ShadowOutput shadowVert(ShadowInput v) {
                 ShadowOutput o;
                 MoveLocks(v.vertex,v.normal,v.rest.xyz,v.locks);
+                Cushion(v.vertex,v.rest.xyz);
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
                 return o;
             }

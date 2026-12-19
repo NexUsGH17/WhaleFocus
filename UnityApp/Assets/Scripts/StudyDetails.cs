@@ -129,7 +129,7 @@ namespace WhaleFocus
             }
             var edge=Mat(new Color(.28f,.21f,.19f));
             Box("Sill",room,new Vector3(WinX,WinY-WinH/2-.035f,WindowWallZ-.11f),new Vector3(WinW+.12f,.049f,.24f),edge);
-            var pot=new Vector3(-1.23f,DeskTop,2.19f);
+            var pot=new Vector3(-1.177f,DeskTop,2.316f);
             Cyl("Pot",desk,pot+Vector3.up*.061f,Vector3.up,.134f,.122f,slate);
             Cyl("PotLip",desk,pot+Vector3.up*.114f,Vector3.up,.141f,.012f,brass);
             Contact(desk,pot,.24f,.19f);

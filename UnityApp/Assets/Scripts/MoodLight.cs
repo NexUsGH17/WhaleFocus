@@ -34,6 +34,17 @@ namespace WhaleFocus
         public float CurrentHour { get; private set; }
         public bool presentationOverride;
         Light[] lights;
+        Light lamp,windowLight;
+        // Use the same interpolated lights as the room, including dusk and weather.
+        void BindPortraitLights()
+        {
+            if(!lamp || !windowLight)return;
+            var p=lamp.transform.position;
+            var dir=-windowLight.transform.forward;
+            Shader.SetGlobalVector("_WFTaskLight",new Vector4(p.x,p.y,p.z,lamp.intensity));
+            Shader.SetGlobalVector("_WFWindow",new Vector4(dir.x,dir.y,dir.z,1));
+            Shader.SetGlobalColor("_WFSkyTint",windowLight.color);
+        }
         Transform room;
         CameraGrade grade;
         Renderer windowNight;
@@ -97,6 +108,9 @@ namespace WhaleFocus
             TimeProfile = Exterior(CurrentHour);
             TimeOfDay.Apply(room, TimeProfile);
             lights = room.GetComponentsInChildren<Light>(true);
+            lamp=Array.Find(lights,l=>l.name=="LampWarm");
+            windowLight=Array.Find(lights,l=>l.name=="WindowCool");
+            BindPortraitLights();
             var idle = Capture();
             idle.mood = Mood.Idle;
             profiles = new[] { idle, MakeProfile(idle, Mood.Focus), MakeProfile(idle, Mood.Break) };
@@ -265,6 +279,7 @@ namespace WhaleFocus
                 lights[i].color = Color.Lerp(a.color, b.color, t);
                 lights[i].transform.rotation = Quaternion.Euler(LerpEuler(a.euler, b.euler, t));
             }
+            BindPortraitLights();
             RenderSettings.ambientSkyColor = Color.Lerp(from.sky, to.sky, t);
             RenderSettings.ambientEquatorColor = Color.Lerp(from.equator, to.equator, t);
             RenderSettings.ambientGroundColor = Color.Lerp(from.ground, to.ground, t);

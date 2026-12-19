@@ -48,7 +48,7 @@ namespace WhaleFocus
         RectTransform todayFill;
         Text primaryGlyph, dateText, clockText, ampmText, roundLabel, focusChipText, breakChipText;
         InputField qsFocus, qsBreak, qsTask;
-        Text taskHint, introTask;
+        Text taskHint, introTitle, introTask;
         bool focusEdited, breakEdited, taskEdited;
         WeatherView weather;
 
@@ -99,7 +99,7 @@ namespace WhaleFocus
 
             // 顶部提示
             noticeText = MakeLabel("Notice", root, font, 18, UiTheme.Ink, TextAnchor.MiddleCenter);
-            Place(noticeText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(520f, 34f));
+            Place(noticeText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -89f), new Vector2(520f, 34f));
             AddShadow(noticeText);
             noticeText.text = "";
             var nc = noticeText.color; nc.a = 0f; noticeText.color = nc;
@@ -392,7 +392,7 @@ namespace WhaleFocus
         CanvasGroup stripFade;
         CanvasGroup chatFade;
         bool cleanRoom;
-        bool MenuOpen => (musicMenu && musicMenu.gameObject.activeSelf) ||
+        bool MenuOpen => Dressing || (musicMenu && musicMenu.gameObject.activeSelf) ||
             (weatherMenu && weatherMenu.gameObject.activeSelf) ||
             (appearanceMenu && appearanceMenu.gameObject.activeSelf) ||
             (timerMenu && timerMenu.gameObject.activeSelf) ||
@@ -432,6 +432,7 @@ namespace WhaleFocus
 
         void UpdateImmersion()
         {
+            if(Dressing){if(!Mathf.Approximately(previewAspect,dressingCamera.aspect))FrameEquipment();return;}
             if(!stripFade)return;
             bool busy=SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || Ai.ProjectAgent.Open || IsTyping();
             if (busy) {
@@ -584,6 +585,7 @@ namespace WhaleFocus
         internal void ClosePopups(bool keepTimer=false)
         {
             CloseMusic();
+            EndWardrobe(false);
             if(weatherMenu){weather.CancelSearch();weatherMenu.gameObject.SetActive(false);}
             if(appearanceMenu)appearanceMenu.gameObject.SetActive(false);
             if(!keepTimer && timerMenu)timerMenu.gameObject.SetActive(false);
@@ -617,9 +619,9 @@ namespace WhaleFocus
             var card = MakeRect("IntroCard", root);
             Place(card, Vector2.zero, Vector2.zero, new Vector2(Edge, Edge), new Vector2(IntroW, IntroH));
             Skin(card, UiTheme.CardBg, UiTheme.CardRadius);
-            var title = At(MakeLabel("Title", card, font, 14, UiTheme.Body, TextAnchor.MiddleLeft), Pad, 10f, 300f, 20f);
-            title.fontStyle = FontStyle.Bold;
-            title.text = "鲸鱼女仆";
+            introTitle = At(MakeLabel("Title", card, font, 14, UiTheme.Body, TextAnchor.MiddleLeft), Pad, 10f, 300f, 20f);
+            introTitle.fontStyle = FontStyle.Bold;
+            introTitle.text = CastModel.Labels[0];
             var l1 = At(MakeLabel("Line1", card, font, 12, UiTheme.Secondary, TextAnchor.MiddleLeft), Pad, 32f, 320f, 16f);
             l1.text = "专注的时候，我会安静陪着你。";
             introTask = At(MakeLabel("Line2", card, font, 12, UiTheme.Secondary, TextAnchor.MiddleLeft), Pad, 50f, 320f, 16f);
@@ -690,6 +692,7 @@ namespace WhaleFocus
             {
                 if ((Ai.ProjectAgent.Open && !Ai.ProjectAgent.AtDesk) || SettingsPanel.IsOpen || StatsPanel.IsOpen || TodoPanel.IsOpen || IsTyping()) return;
                 if (Ai.ProjectAgent.AtDesk && Input.GetKeyDown(KeyCode.Escape)) ClosePopups();
+                if(Dressing)return;
                 if(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl)||Input.GetKey(KeyCode.LeftAlt)||Input.GetKey(KeyCode.RightAlt))return;
                 if (Input.GetKeyDown(KeyCode.Space)) PressPrimary();
                 if (Input.GetKeyDown(KeyCode.F3) && !Ai.ProjectAgent.Open) ToggleCleanRoom();

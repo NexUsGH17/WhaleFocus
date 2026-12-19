@@ -1,10 +1,20 @@
-# WhaleFocus 0.9.4
+# WhaleFocus 0.9.5
 
 WhaleFocus 是一款 Windows 桌面番茄钟。可以记录待办与专注时间，在八个角色之间切换，并按自己的节奏开启陪伴、环境音和窗外天气。基础计时和本地陪伴可以离线使用。
 
-**[下载 Windows x64 版（ZIP，约 237 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.4/WhaleFocus-0.9.4-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.4)
+**[下载 Windows x64 版（ZIP，约 237 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.5/WhaleFocus-0.9.5-Windows-x64.zip)**　·　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.5)
 
 完整解压到新文件夹后，双击 `WhaleFocus.exe`。如果正在运行旧版，请先从系统托盘退出。使用程序无需安装 Unity。
+
+## 0.9.5 更新
+
+- 新增「换装」。点顶部「音乐」旁的「换装」，可在全景和四个设备近景中试搭。新设备可单独选黑色或白色，灯效有关闭、冰蓝、暖橙和渐变四档。桌面可以换成原始木、电竞白或电竞黑。点「保存搭配」后，下次打开仍会保留。
+- 将双显示器换成一块曲面屏，默认使用 49 英寸 G9。另有 57 英寸 Neo G9、30 英寸 21∶9 宽屏和 27 英寸 G7。Codex 画面和任务进度随屏幕比例调整。台灯改成夹在桌子右后沿，移除了屏幕下方的圆形灯座。
+- 新增无线 MX 10.1、MX 8.3 和有线 MX 9.0、MX 6.0 键盘，毒蝰 V3 Pro、罗技 G PRO X Superlight 2 鼠标，以及 ROG、拜亚动力、索尼风格的头戴耳机。保留原装键鼠和耳机，点耳机仍可打开音乐面板。
+- Agent 可以在桌边工作。角色会转向键盘，屏幕显示进度，完成后回头简短汇报。点「查看结果」可读全文。默认只读，改写前会请你查看改动，确认后才会写入。
+- 切换角色时，界面主题和陪伴卡名称同步更新，聊天服务、密钥和对话保持不变。选择「跟随聊天服务切换」可恢复联动。
+- 调整角色坐姿、椅子位置、头发高光和房间光照。使用矮轴键盘时，手腕和指尖会随键帽高度调整。
+- Windows 短暂占用存档时，程序会自动重试保存。持续失败时保留原存档并提示。
 
 ## 0.9.4 更新
 

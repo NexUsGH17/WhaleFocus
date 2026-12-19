@@ -16,7 +16,8 @@ namespace WhaleFocus
         {
             var stand=scene.root.transform.Find("OriginalDesk/headset_on_stand");
             if (!stand || !scene.camera) return;
-            headphoneParts=stand.GetComponentsInChildren<Renderer>();
+            var outfit=stand.parent.GetComponent<DeskWardrobe>();
+            headphoneParts=(outfit?outfit.Headset:stand).GetComponentsInChildren<Renderer>();
             if (headphoneParts.Length==0) return;
             roomCamera=scene.camera;
             musicCanvas=scene.canvas;
@@ -84,7 +85,7 @@ namespace WhaleFocus
         // framing change. No desktop pixel coordinates or physics colliders.
         void PositionHeadphones()
         {
-            bool available=roomCamera && roomCamera.gameObject.activeInHierarchy &&
+            bool available=!Dressing && roomCamera && roomCamera.gameObject.activeInHierarchy &&
                 !SettingsPanel.IsOpen && !StatsPanel.IsOpen && !TodoPanel.IsOpen && !Ai.ProjectAgent.Open;
             Vector2 size=((RectTransform)transform).rect.size;
             Vector2 min=size, max=Vector2.zero;

@@ -3,81 +3,26 @@ using UnityEngine;
 
 namespace WhaleFocus
 {
-    // Both curved panels share the FBX box unwrap. U runs from bottom to top
-    // over [3/8,5/8], V spans 1/4 of the atlas across the panel.
     internal static class DeskDisplay
     {
-        static Material landscape, editor;
+        static Material desktop;
+        internal static Renderer Screen { get; private set; }
+        internal static void Bind(Renderer screen) => Screen = screen;
 
-        // The imported stand spans two supporting surfaces. The post axes
-        // run along local Z. Keep the screen sizes and crossbar joints intact.
-        public static void FitStand(Transform root, float desk, float shelf)
+        internal static Material Surface()
         {
-            var parts = root.GetComponentsInChildren<Renderer>();
-            float bottom = float.PositiveInfinity;
-            foreach (var part in parts)
-                if (part.sharedMaterial && part.sharedMaterial.name.StartsWith("screen"))
-                    bottom = Mathf.Min(bottom, part.bounds.min.y);
-            if (float.IsInfinity(bottom)) return;
-
-            const float clearance = .045f;
-            root.position += Vector3.up * (shelf + clearance - bottom);
-            foreach (var post in parts)
+            if (desktop) return desktop;
+            var shader = Resources.Load<Shader>("WideDisplay");
+            var coded = Screenshot("Codex.png");
+            desktop = new Material(shader) { name = "screen_desktop", mainTexture = coded ? coded : EditorFallback() };
+            desktop.SetTexture("_Desktop", Panorama());
+            var left = Screenshot("Secondary.png");
+            if (left)
             {
-                bool left = post.name == "ніжка";
-                if (!left && post.name != "ніжка.001") continue;
-                float foot = left ? shelf : desk;
-                var bounds = post.bounds;
-                var t = post.transform;
-                var scale = t.localScale;
-                scale.z *= (bounds.max.y - foot) / bounds.size.y;
-                t.localScale = scale;
-                t.position += Vector3.up * (foot - post.bounds.min.y);
-                var contact = post.bounds.center;
-                contact.y = foot;
-                SceneFactory.Contact(root.parent, root.parent.InverseTransformPoint(contact), .088f, .088f);
+                desktop.SetTexture("_Secondary", left);
+                desktop.SetFloat("_ShowSecondary", 1);
             }
-        }
-
-        public static void Apply(Transform root)
-        {
-            foreach (var renderer in root.GetComponentsInChildren<Renderer>())
-            {
-                var old = renderer.sharedMaterial;
-                if (old == null || !old.name.StartsWith("screen")) continue;
-                // From the chair and the room camera, .001 is the RIGHT monitor.
-                bool code = renderer.name.EndsWith(".001");
-                if (code && !editor) editor = Panel(old, true);
-                if (!code && !landscape) landscape = Panel(old, false);
-                // The baked stand clips through each panel at the centre.
-                renderer.transform.position -= renderer.transform.right * 0.012f;
-                renderer.sharedMaterial = code ? editor : landscape;
-            }
-        }
-
-        static Material Panel(Material original, bool code)
-        {
-            var screenshot = Screenshot(code ? "Codex.png" : "Secondary.png");
-            // Keep dark UI text/background contrast independent of the desk lamp.
-            var unlit = screenshot ? Shader.Find("Unlit/Texture") : null;
-            bool useUnlit = unlit && unlit.isSupported;
-            var panel = useUnlit ? new Material(unlit) : new Material(original);
-            panel.name = "screen_desktop";
-            panel.mainTexture = screenshot ? screenshot : Paint(code);
-            panel.mainTextureScale = new Vector2(4, -4);
-            panel.mainTextureOffset = new Vector2(-1.5f, 3f);
-            if (useUnlit) return panel;
-
-            panel.color = new Color(0.012f, 0.016f, 0.024f);
-            panel.SetFloat("_Glossiness", 0.12f);
-            panel.SetFloat("_Metallic", 0f);
-            panel.SetFloat("_SpecularHighlights", 0f);
-            panel.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-            panel.EnableKeyword("_EMISSION");
-            panel.SetTexture("_EmissionMap", panel.mainTexture);
-            panel.SetColor("_EmissionColor", Color.white * (screenshot ? 1f : 1.13f));
-            panel.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            return panel;
+            return desktop;
         }
 
         // Static local images only. Read once when the room is built. Do not
@@ -114,11 +59,10 @@ namespace WhaleFocus
 
         static Texture2D PanelTexture(Texture2D image, string name)
         {
-            // Each curved display is about twice as wide as it is high. Fit
-            // the full screenshot and transpose it for the FBX's vertical U.
+            // Fit the full image inside one 16:9 window. Never stretch text.
             int w = image.width, h = image.height;
-            int height = Mathf.Min(1280, Mathf.Max((w + 1) / 2, h));
-            int width = height * 2;
+            int unit = Mathf.Clamp(Mathf.Max((w+15)/16, (h+8)/9), 1, 160);
+            int width = unit*16, height = unit*9;
             float scale = Mathf.Min((float)width / w, (float)height / h);
             int contentW = Mathf.RoundToInt(w * scale), contentH = Mathf.RoundToInt(h * scale);
             int left = (width - contentW) / 2, bottom = (height - contentH) / 2;
@@ -141,13 +85,17 @@ namespace WhaleFocus
                     int outside = Mathf.Max(dx, Mathf.Max(bottom - y, y - bottom - contentH + 1));
                     if (outside > 0)
                         c = Color32.Lerp(c, margin, Mathf.SmoothStep(0, 1, outside / (height * .16f)));
-                    pixels[x * height + y] = c;
+                    pixels[y * width + x] = c;
                 }
             }
-            var tex = new Texture2D(height, width, TextureFormat.RGBA32, true)
+            return Texture(width, height, pixels, "Desk image " + name);
+        }
+
+        static Texture2D Texture(int width,int height,Color32[] pixels,string name)
+        {
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, true)
             {
-                name = "Desk image " + name,
-                wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Repeat,
+                name = name, wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear, anisoLevel = 8
             };
             tex.SetPixels32(pixels);
@@ -155,10 +103,9 @@ namespace WhaleFocus
             return tex;
         }
 
-        // Built-in wallpaper and editor remain available when the PNG is absent.
-        static Texture2D Paint(bool code)
+        static Texture2D EditorFallback()
         {
-            const int W = 768, H = 384;
+            const int W = 688, H = 387;
             var pixels = new Color32[W * H];
             var ink = new Color32(11, 19, 35, 255);
             var mint = new Color32(108, 211, 204, 255);
@@ -169,80 +116,82 @@ namespace WhaleFocus
             void Rect(int x, int y, int w, int h, Color32 color)
             {
                 for (int a = x; a < x + w; a++)
-                    for (int b = y; b < y + h; b++) pixels[a * H + b] = color;
+                    for (int b = y; b < y + h; b++) pixels[b * W + a] = color;
             }
             Rect(0, 0, W, H, ink);
-            if (code)
+            Rect(13, 13, W - 26, H - 26, new Color32(27, 37, 59, 255));
+            Rect(16, 18, 148, 324, new Color32(19, 29, 48, 255));
+            var tones = new[] { mint, peach, blue, violet };
+            for (int line = 0; line < 21; line++)
             {
-                Rect(13, 13, W - 26, H - 26, new Color32(27, 37, 59, 255));
-                Rect(16, 18, 148, 324, new Color32(19, 29, 48, 255));
-                var tones = new[] { mint, peach, blue, violet };
-                for (int line = 0; line < 21; line++)
+                int y = 327 - line * 14;
+                Rect(29, y, 6, 6, tones[line % 4]);
+                Rect(43, y, random.Next(40, 109), 4, blue);
+                if (line % 6 == 5) continue;
+                int x = 195 + line % 3 * 26;
+                int end = random.Next(340, 629);
+                while (x < end)
                 {
-                    int y = 327 - line * 14;
-                    Rect(29, y, 6, 6, tones[line % 4]);
-                    Rect(43, y, random.Next(40, 109), 4, blue);
-                    if (line % 6 == 5) continue;
-                    int x = 195 + line % 3 * 26;
-                    int end = random.Next(340, 629);
-                    while (x < end)
-                    {
-                        int len = random.Next(14, 74);
-                        Rect(x, y, len, 5, tones[random.Next(4)]);
-                        x += len + 8;
-                    }
+                    int len = random.Next(14, 74);
+                    Rect(x, y, len, 5, tones[random.Next(4)]);
+                    x += len + 8;
                 }
-                Rect(15, 13, W - 30, 7, blue);
-                Rect(165, 344, 125, 3, mint);
             }
-            else
+            Rect(15, 13, W - 30, 7, blue);
+            Rect(165, 344, 125, 3, mint);
+            return Texture(W,H,pixels,"DesktopCode");
+        }
+
+        // A continuous dusk horizon behind both windows, generated once at load.
+        static Texture2D Panorama()
+        {
+            const int W = 1536, H = 432, water = 110;
+            var pixels = new Color32[W*H];
+            var random = new System.Random(42);
+            Color sky = new Color32(25,44,112,255), haze = new Color32(128,123,209,255);
+            Color dusk = new Color32(255,142,121,255), peach = new Color32(255,195,136,255);
+            Color shade = new Color32(30,39,98,255);
+            var gradient = new Color[H];
+            for(int y=water;y<H;y++)
             {
-                Color sky = new Color32(27, 52, 126, 255);
-                Color haze = new Color32(128, 123, 209, 255);
-                Color dusk = new Color32(253, 143, 121, 255);
-                for (int x = 12; x < W - 12; x++)
-                {
-                    float u = (float)x / W;
-                    float far = 155 + 23 * Mathf.Sin(15*u) + 16 * Mathf.Sin(29*u) + 3 * Mathf.Sin(98*u);
-                    float near = 108 + 30 * Mathf.Sin(10*u + 1) + 9 * Mathf.Sin(27*u) + 3 * Mathf.Sin(67*u);
-                    for (int y = 12; y < H - 12; y++)
-                    {
-                        float d = (x - 472)*(x - 472) + (y - 189)*(y - 189);
-                        float t = Mathf.InverseLerp(115, 368, y);
-                        Color c = Color.Lerp(Color.Lerp(dusk, haze, Mathf.Clamp01(t * 2)), sky, t);
-                        c = Color.Lerp(c, peach, 0.55f * Mathf.Exp(-d / 18000f));
-                        if (d < 38 * 38) c = new Color32(255, 227, 180, 255);
-                    else if (y>far) c = Color.Lerp(c,haze,.26f*Mathf.PerlinNoise(x*.013f,y*.07f));
-                        if (y < far) c = new Color32(98, 92, 147, 255);
-                        if (y < near) c = new Color32(49, 58, 101, 255);
-                        if (y < 76)
-                        {
-                            c = Color.Lerp(ink, haze, y / 126f);
-                            if (Mathf.Abs(x - 472) < random.Next(9, 54) && y % 7 < 2) c = peach;
-                        }
-                        pixels[x * H + y] = c;
-                    }
-                }
-                // Warm house lights and their broken reflections along the shore.
-                for (int i=0;i<88;i++)
-                {
-                    int x=random.Next(20,736);
-                    int y=76+random.Next(0,7);
-                    Rect(x,y,random.Next(1,5),2,peach);
-                    for (int j=0;j<3;j++) Rect(x-1,random.Next(49,73),random.Next(1,6),1,violet);
-                }
-                for (int i = 0; i < 100; i++)
-                    Rect(random.Next(22, 742), random.Next(247, 355), 2, 2, Color.white);
+                float t = Mathf.InverseLerp(water,H,y);
+                gradient[y] = Color.Lerp(Color.Lerp(dusk,haze,t*2.5f),sky,t);
             }
-            var tex = new Texture2D(H, W, TextureFormat.RGBA32, true)
+            for(int x=0;x<W;x++)
             {
-                name = code ? "DesktopCode" : "DesktopDusk",
-                wrapModeU = TextureWrapMode.Clamp, wrapModeV = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Trilinear, anisoLevel = 4
-            };
-            tex.SetPixels32(pixels);
-            tex.Apply(true, true);
-            return tex;
+                float u = (float)x/W;
+                int dx = x-461;
+                float far = 177 + 34*Mathf.Sin(24*u)+15*Mathf.Sin(58*u)+6*Mathf.Sin(167*u);
+                float near = 142 + 22*Mathf.Sin(31*u+1)+11*Mathf.Sin(49*u)+3*Mathf.Sin(181*u);
+                float glow = Mathf.Exp(-dx*dx/32000f);
+                for(int y=water;y<H;y++)
+                {
+                    int d = dx*dx + (y-218)*(y-218);
+                    Color c = Color.Lerp(gradient[y],peach,.62f*glow*Mathf.Clamp01(1-Mathf.Abs(y-218)/163f));
+                    if (d<41*41) c = new Color32(255,232,194,255);
+                    if (y<far) c = Color.Lerp(new Color32(93,82,152,255),haze,.34f*Mathf.PerlinNoise(x*.014f,y*.09f));
+                    if (y<near) c = Color.Lerp(shade,haze,.23f);
+                    pixels[y*W+x] = c;
+                }
+            }
+            for(int y=0;y<water;y++)
+            {
+                int ripple = random.Next(-16,17);
+                for(int x=0;x<W;x++)
+                {
+                    int sx = Mathf.Clamp(x+ripple+random.Next(-3,4),0,W-1);
+                    Color c = pixels[(water*2-y)*W+sx];
+                    c = Color.Lerp(shade,c,.51f);
+                    if (Mathf.Abs(sx-461)<random.Next(14,63) && y%8<2) c=peach;
+                    pixels[y*W+x]=c;
+                }
+            }
+            for(int i=0;i<200;i++)
+            {
+                int k = random.Next(295,H-1)*W+random.Next(0,W-1);
+                pixels[k]=pixels[k+1]=Color.white;
+            }
+            return Texture(W,H,pixels,"Dusk 32:9");
         }
     }
 }

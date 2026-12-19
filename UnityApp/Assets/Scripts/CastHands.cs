@@ -9,7 +9,7 @@ namespace WhaleFocus
     {
         internal struct InputPose
         {
-            public float desk,contact,keys,click;
+            public float desk,contact,keys,click,keyOffset;
             public Vector3 leftPress,rightPress;
         }
         internal InputPose input;
@@ -220,7 +220,7 @@ namespace WhaleFocus
                     knuckle=Mix(knuckle,4+i*1.4f,work);
                     if(state.contact>0){
                         // Aim the pad, not the joint, at the sloping button or keycap.
-                        float level=Mix(.781f,ArmIk.KeyTop,keys)+.006f;
+                        float level=Mix(.781f,ArmIk.KeyTop+state.keyOffset,keys)+.006f;
                         level+=keys*(.007f*(1-press)+(i==3?.002f:0));
                         level-=mouse*(i==0?state.click*.002f:0);
                         float baseAngle=Touch(root,i,fan,level);

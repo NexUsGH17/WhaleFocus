@@ -65,6 +65,10 @@ namespace WhaleFocus.Ai{
     Check(p.Dock() && ProjectAgent.AtDesk,"dock");
     Check(!p.Submit("why",true),"no implicit history");
     Check(p.Submit("/find count",false),"desk local");Check(fake.count==0 && p.output.text.Contains("test.cs"),"local");
+    Check(p.Brief.Contains("匹配")&&!p.Brief.Contains("const")&&p.Local,"no local contents on stage");
+    Check(ProjectAgent.ShortAnswer("有三个结果。\n/path/file.cs:2")=="有三个结果。","one sentence");
+    Check(!ProjectAgent.ShortAnswer("api_key=sample_private_text").Contains("sample"),"no credential in speech");
+    p.Expand();
     p.task.text="adjust";
     string edit="{\"action\":\"replace\",\"path\":\"test.cs\",\"before\":\"count=3\",\"after\":\"count=4\"}";
     fake.commands.Enqueue(edit);
@@ -75,15 +79,17 @@ namespace WhaleFocus.Ai{
      fake.commands.Enqueue("{\"action\":\"search\",\"path\":\".\",\"query\":\"count\"}");
      fake.commands.Enqueue("{\"action\":\"read\",\"path\":\"test.cs\"}");
      fake.commands.Enqueue(edit);
-     p.Begin();Check(p.apply.interactable && p.output.text.Contains("- count=3") && File.ReadAllText(f).Contains("3"),"review");
+     p.Begin();Check(ProjectAgent.AtDesk && !p.apply.interactable && p.output.text.Contains("- count=3") && File.ReadAllText(f).Contains("3"),"review");
      Check(!p.Dock() && !p.Submit("overlap",false),"review lock");
-     if(accept)p.Accept();else p.Cancel();
+     p.Accept();Check(p.NeedsReview && File.ReadAllText(f).Contains("3"),"no offscreen approval");
+     Check(p.Brief.Contains("test.cs") && p.Brief.Contains("吗") && !p.Brief.Contains("count"),"ask before edit");
+     if(accept){p.Expand();Check(p.apply.interactable,"explicit review");p.Accept();}else p.Cancel();
      Check(!p.apply.interactable && File.ReadAllText(f).Contains(accept?"4":"3"),"decision");
     }
     Check(sawWork && sawReview && sawRead && finished==1,"activity and commit");
     Check(ProjectAgent.Pose(true) && !ProjectAgent.Pose(false),"timer restored");
-    p.ReviewUndo();Check(p.apply.interactable && File.ReadAllText(f).Contains("4"),"undo review");
-    p.Accept();Check(File.ReadAllText(f).Contains("3") && !p.undo.interactable,"undo");
+    p.ReviewUndo();Check(p.NeedsReview && ProjectAgent.AtDesk && p.Brief.Contains("撤销") && !p.apply.interactable && File.ReadAllText(f).Contains("4"),"undo review");
+    p.Expand();p.Accept();Check(File.ReadAllText(f).Contains("3") && !p.undo.interactable,"undo");
     p.task.text="/lines 1 test.cs";p.Begin();Check(p.output.text.Contains("count"),"lines");
     string done="{\"action\":\"finish\",\"message\":\"CONTEXT\"}";
     fake.commands.Enqueue(done);Check(p.Submit("first",false)&&finished==2,"desk finish");
@@ -91,14 +97,19 @@ namespace WhaleFocus.Ai{
     Check(fake.goal.Contains("CONTEXT") && fake.goal.Contains("first"),"follow");
     p.task.text="fresh";fake.commands.Enqueue(done);p.Begin();Check(fake.goal=="fresh","isolation");
     fake.commands.Enqueue("{\"action\":\"read\",\"path\":\"test.cs\"}");
-    fake.commands.Enqueue(edit);p.Begin();Check(p.apply.interactable,"pending before switch");
+    fake.commands.Enqueue(edit);p.Begin();p.Expand();Check(p.apply.interactable,"pending before switch");
     p.ai.provider=new Fixture();p.Accept();
     Check(!p.apply.interactable && File.ReadAllText(f).Contains("3"),"stale proposal blocked");
     p.ai.provider=fake;
     int prior=fake.count;
     for(int i=0;i<6;i++)fake.commands.Enqueue("{\"action\":\"list\",\"path\":\".\"}");
     p.Begin();Check(fake.count-prior==6 && p.run.interactable && !p.apply.interactable,"cap");
-    Console.WriteLine("MOCK PASS desk, activity, local, plan, chained tools, reject, approve, undo, lines, follow, isolation, six-step cap");
+    Check(p.Interrupted&&p.Brief.Contains("没能"),"limit not reported as success");
+    fake.commands.Enqueue("{\"action\":\"create\",\"path\":\"note.txt\",\"after\":\"draft\"}");
+    p.Begin();Check(p.NeedsReview&&p.Brief.Contains("新建")&&!File.Exists(Path.Combine(root,"note.txt")),"ask before creating");
+    p.Cancel();Check(!p.NeedsReview && p.Interrupted,"reject creation");
+    p.ResetThread();Check(p.Brief==null&&p.Target==null&&p.Summary==null,"clear stage");
+    Console.WriteLine("MOCK PASS scene reports, explicit review, desk, activity, local, plan, chained tools, reject, approve, undo, lines, follow, isolation, six-step cap");
    }finally{File.Delete(f);Directory.Delete(root);}
   }
  }

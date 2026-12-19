@@ -25,10 +25,11 @@ namespace WhaleFocus
             Changed?.Invoke();
         }
 
-        /// <summary>启动时：按存档里的 providerId 上色（AppBootstrap 调用）。</summary>
-        public static void ApplySaved(PomodoroStore store)
+        /// <summary>以画面里的角色为准。没有角色的预览场景才使用已保存的服务配色。</summary>
+        public static void ApplySaved(PomodoroStore store, Transform actor = null)
         {
-            SetProvider(store != null && store.Data != null ? store.Data.providerId : null);
+            var cast = actor ? actor.GetComponent<CastModel>() : null;
+            SetProvider(cast ? cast.Id : store?.Data?.providerId);
         }
 
         static UiPalette P => Current;

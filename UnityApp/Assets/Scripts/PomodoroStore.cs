@@ -152,7 +152,19 @@ namespace WhaleFocus
                 else File.Move(stage,tmp);
                 if(File.Exists(FilePath)){
                     var backup=preservePrimary?FilePath+".invalid-"+Guid.NewGuid().ToString("N"):FilePath+".bak";
-                    File.Replace(tmp,FilePath,backup);
+                    // A short Windows sharing conflict can prevent the final rename
+                    // when settings are saved in quick succession. Retry the same
+                    // flushed snapshot only while both original paths still exist.
+                    for(int attempt=0;;attempt++){
+                        try{
+                            File.Replace(tmp,FilePath,backup);
+                            break;
+                        }catch(IOException e) when(attempt<3 &&
+                            (e.HResult==unchecked((int)0x80070497) || e.HResult==unchecked((int)0x80070020)) &&
+                            File.Exists(tmp) && File.Exists(FilePath)){
+                            System.Threading.Thread.Sleep(5<<attempt);
+                        }
+                    }
                 }else File.Move(tmp,FilePath);
                 preservePrimary=WriteFailed=false;
                 return true;

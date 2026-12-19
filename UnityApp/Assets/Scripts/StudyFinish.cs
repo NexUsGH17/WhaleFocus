@@ -73,7 +73,7 @@ namespace WhaleFocus
                     var p=local.MultiplyPoint3x4(v[i]);
                     float bend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,.65f,p.y));
                     var hinge=new Vector3(.31f,.45f,0);
-                    p=hinge+Quaternion.AngleAxis(10f*bend,Vector3.forward)*(p-hinge);
+                    p=hinge+Quaternion.AngleAxis(13f*bend,Vector3.forward)*(p-hinge);
                     v[i]=inverse.MultiplyPoint3x4(p);
                 }
                 mesh.vertices=v;
@@ -82,6 +82,19 @@ namespace WhaleFocus
                 mesh.uv=uv;
                 r.sharedMaterial=quilt;
             }
+            // Low side bolsters sit below the forearms and clear the desk on approach.
+            var pad=new Sections();
+            var piping=new Sections();
+            var supports=new Sections();
+            foreach(float z in new[]{-.246f,.246f}){
+                pad.Solid(new Vector3(.012f,.613f,z),.284f,.044f,.067f,.031f,.010f);
+                piping.Solid(new Vector3(.012f,.598f,z),.283f,.005f,.068f,.031f,.002f);
+                supports.Solid(new Vector3(.051f,.482f,z),.070f,.224f,.037f,.013f,.006f);
+                supports.Solid(new Vector3(.051f,.378f,z*.81f),.076f,.038f,.134f,.016f,.006f);
+            }
+            pad.Draw(chair,"Arm pads",Mat(new Color(.132f,.164f,.265f),.095f));
+            piping.Draw(chair,"Welt",Mat(new Color(.514f,.595f,.758f),.13f));
+            supports.Draw(chair,"Arm supports",Mat(new Color(.083f,.104f,.169f),.069f));
         }
         // Rounded horizontal sections. Each batch shares a material and a draw call.
         sealed class Sections
@@ -151,25 +164,28 @@ namespace WhaleFocus
         // Small bitmap legends, UV-up points away from the typist.
         static Texture2D legends;
         const string Glyphs=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<>^v";
-        static Texture2D Letters()
+        static Texture2D darkLegends;
+        internal static Texture2D KeyLetters(bool white) => Letters(!white);
+        static Texture2D Letters(bool inverse=false)
         {
-            if(legends) return legends;
+            if(inverse ? darkLegends : legends) return inverse?darkLegends:legends;
             string[] rows={"00000","25755","65656","34443","65556","74647","74644","34553",
                 "55755","72227","11152","55655","44447","57755","57555","25552","65644",
                 "25573","65655","34216","72222","55552","55552","55775","55255","55222","71247",
                 "75557","26227","71247","71217","55711","74617","64757","71222","75757","75716",
                 "12421","42124","25722","22752"};
             var pixels=new Color32[256*256];
-            for(int i=0;i<pixels.Length;i++) pixels[i]=Color.white;
+            for(int i=0;i<pixels.Length;i++) pixels[i]=inverse?new Color(.48f,.50f,.53f):Color.white;
             for(int k=1;k<rows.Length;k++)
                 for(int j=0;j<5;j++) for(int i=0;i<3;i++)
                     if(((rows[k][j]-'0') & (4>>i))!=0)
                         for(int v=0;v<2;v++) for(int u=0;u<2;u++)
-                            pixels[(k/8*32+19-j*2+v)*256+k%8*32+13+i*2+u]=new Color(.19f,.23f,.39f);
-            legends=new Texture2D(256,256,TextureFormat.RGB24,true){anisoLevel=4,name="Key legends"};
-            legends.SetPixels32(pixels);
-            legends.Apply(true,true);
-            return legends;
+                            pixels[(k/8*32+19-j*2+v)*256+k%8*32+13+i*2+u]=inverse?Color.white:new Color(.19f,.23f,.39f);
+            var atlas=new Texture2D(256,256,TextureFormat.RGB24,true){anisoLevel=4,name="Key legends"};
+            if(inverse)darkLegends=atlas;else legends=atlas;
+            atlas.SetPixels32(pixels);
+            atlas.Apply(true,true);
+            return atlas;
         }
 
         static void StudyKeyboard(Transform parent)

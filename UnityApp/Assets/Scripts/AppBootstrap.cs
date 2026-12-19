@@ -38,8 +38,7 @@ namespace WhaleFocus
                 height = 900,
             });
 
-            // WO-040：UI 主题跟随存档里的 provider
-            if (built != null && built.app != null) UiTheme.ApplySaved(built.app.store);
+            if (built != null && built.app != null) UiTheme.ApplySaved(built.app.store, built.app.characterRoot);
 
             // 桌面常驻：置顶 + 记住位置（编辑器/batchmode 自动跳过）
             gameObject.AddComponent<WindowChrome>().sceneCamera = built.camera;

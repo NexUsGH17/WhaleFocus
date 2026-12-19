@@ -12,7 +12,7 @@ namespace WhaleFocus
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
-        public const string ReleaseVersion = "0.9.4";
+        public const string ReleaseVersion = "0.9.5";
 
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;
@@ -471,7 +471,7 @@ namespace WhaleFocus
             pendingKeys.Clear();
             keyField.text="";
             panelRoot.SetActive(false);
-            if (store != null && store.Data != null) UiTheme.SetProvider(store.Data.providerId);
+            UiTheme.ApplySaved(store, app ? app.characterRoot : null);
             if (s_open == this) s_open = null;
         }
 
@@ -536,8 +536,8 @@ namespace WhaleFocus
         {
             // 切走前把正在编辑的 key 暂存，切回来还在；保存时一并写入
             SelectProvider(index);
-            // WO-040：选中即预览主题色；不保存直接关闭会回到存档里的 provider
-            UiTheme.SetProvider(CurrentProviderId);
+            // 跟随服务时才预览。固定角色时，编辑其他服务的设置不换色。
+            if (!app || !app.AppearancePinned) UiTheme.SetProvider(CurrentProviderId);
         }
 
         string KeyFor(string id)
@@ -620,7 +620,7 @@ namespace WhaleFocus
                 if (changed) app.ApplyProvider(pc, currentKey);
                 else ModelChoice.Read(store?.Data?.models, pc).Apply(cfg);
             }
-            UiTheme.SetProvider(CurrentProviderId);
+            UiTheme.ApplySaved(store, app ? app.characterRoot : null);
 
             // 时长立即生效：正在跑的那一段保留剩余时间，下一段起按新时长
             var core = app != null ? app.Core : null;

@@ -11,6 +11,20 @@ namespace WhaleFocus
         Texture2D reflection;
         Material finish, frameFinish;
         static Texture2D grain, weave;
+        Texture originalFrame;
+        Color originalColor;
+        internal static Color Coating(int style)=>style==1 ? new Color(.84f,.865f,.91f) : new Color(.078f,.088f,.114f);
+
+        internal void SetStyle(int style)
+        {
+            if(!frameFinish)return; // mouse mat
+            finish.mainTexture=style==0?grain:null;
+            finish.color=style==0?Color.white:Coating(style);
+            finish.SetFloat("_Glossiness",style==0?.17f:.25f);
+            finish.SetColor("_EmissionColor",Color.white*(style==2?.068f:.12f));
+            frameFinish.mainTexture=style==0?originalFrame:null;
+            frameFinish.color=style==0?originalColor:Coating(style)*.86f;
+        }
 
         public static void Apply(GameObject desk, GameObject pad)
         {
@@ -88,6 +102,8 @@ namespace WhaleFocus
                 mesh.SetTriangles(surface, 1);
                 // Keep the frame albedo but mute the baked magenta LED under the desk.
                 var frameMaterial = owner.frameFinish = new Material(renderer.sharedMaterial);
+                owner.originalFrame=frameMaterial.mainTexture;
+                owner.originalColor=frameMaterial.color;
                 if (frameMaterial.HasProperty("_EmissionColor"))
                     frameMaterial.SetColor("_EmissionColor",new Color(.12f,.16f,.28f));
                 renderer.sharedMaterials = new[] { frameMaterial, mat };

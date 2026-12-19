@@ -36,6 +36,11 @@ namespace WhaleFocus
         internal float engage;
         internal float WindowLook {get;private set;}
         float windowHold,windowWait=27;
+        readonly SpeechPace reportPace=new SpeechPace();
+        internal void ProjectLine(string text){
+            reportPace.Reset();
+            if(!string.IsNullOrEmpty(text)){PrepareSpeech();reportPace.Feed(text);}
+        }
         internal void PrepareSpeech(){listening=0;}
         readonly CastGesture routine=new CastGesture();
         readonly List<Channel> smirks=new List<Channel>();
@@ -335,7 +340,7 @@ namespace WhaleFocus
             foreach (var c in brows) c.Set(warmth * 0.54f);
             warmth=Mathf.Max(warmth,Gesture.smile);
             foreach(var c in smirks)c.Set(Gesture.smirk);
-            float speech = voice ? voice.Mouth.Open : 0f;
+            float speech = Mathf.Max(reportPace.Open,voice ? voice.Mouth.Open : 0f);
             foreach (var c in lips) c.Set(speech);
             foreach (var c in smile) c.Set(warmth * (1f - speech));
 
@@ -347,6 +352,7 @@ namespace WhaleFocus
             if (!app) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.08f);
             time += dt;
+            reportPace.Step(dt);
             listening += dt;
             Beat = CastRhythm.Sample(time, actor, listening);
             if(Actor=="claude"){
@@ -357,12 +363,12 @@ namespace WhaleFocus
             float work = app.ArmBlend;
             if(cast && app.moodLight)cast.Relight(app.moodLight.TimeProfile.sunIntensity,
                 sky?sky.Wetness:0,work,Time.unscaledDeltaTime);
-            bool talking=listening<2 || (voice && (voice.Busy || voice.Mouth.Open>0));
+            bool talking=listening<2 || reportPace.Open>0 || (voice && (voice.Busy || voice.Mouth.Open>0));
             bool free=app.GazeBlend<.02f && work<.02f && app.TurnBlend<.02f && !app.TurningToDesk;
             routine.RestStep(dt,free,talking);
             engage=Mathf.MoveTowards(engage,free&&(talking||Rest.glance>0)?1:0,dt*2.8f);
             Gesture=routine.Tick(Actor,dt,app.GazeBlend<.02f && work<.02f && app.TurnBlend<.02f,
-                work>.99f && app.GazeBlend>.98f && app.Core!=null && app.Core.phase==Phase.Focus && app.Core.Running, listening<2 || (voice && (voice.Busy || voice.Mouth.Open>0)));
+                work>.99f && app.GazeBlend>.98f && app.Core!=null && (Ai.ProjectAgent.Working || (app.Core.phase==Phase.Focus && app.Core.Running)), talking);
             bool observing=free && !talking && !Rest.HandsBusy && Gesture.hand<.01f &&
                            Gesture.attention<.05f && engage<.05f && !Ai.ProjectAgent.Reading;
             if(!observing)windowHold=0;
