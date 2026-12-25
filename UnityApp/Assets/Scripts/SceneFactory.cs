@@ -1519,7 +1519,7 @@ namespace WhaleFocus
 
             var go = new GameObject("DeskDust");
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3(-1.1f, 1.16f, 1.35f);
+            go.transform.localPosition = new Vector3(-1.1f, 1.16f, 1.84f);
             var ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             ps.useAutoRandomSeed = false;

@@ -36,6 +36,27 @@ internal static class CheckPortrait
             }
             Require(total==2,"surface coverage");
         }
-        Console.WriteLine("Portrait PASS 32 edge patterns");
+        foreach(string id in new[]{"deepseek","openai","claude","glm","kimi","qwen","gemini","xai"}){
+            var face=new CastFace(id);
+            var lip=face.LipPoint;
+            face.Reaction(new CastFace.Sample(lip.x,lip.y,lip.z),out var b,out var c);
+            Require(b==0 && c==0,id+" lip isolation");
+            float left=0,right=0,smile=0;
+            for(int i=-16;i<=16;i++){
+                for(int j=-36;j<=6;j++){
+                    var v=new CastFace.Sample(lip.x+i*.005f,lip.y-j*.004f,lip.z-.009f);
+                    face.Reaction(v,out b,out c);
+                    Require(b>=0 && b<=.00226f && c>=0 && c<=.00191f && b*c==0,id+" deformation bounds");
+                    if(i>0)left=Math.Max(left,b);
+                    if(i<0)right=Math.Max(right,b);
+                    smile=Math.Max(smile,c);
+                    v.z*=-1;
+                    face.Reaction(v,out b,out c);
+                    Require(b==0 && c==0,id+" rear isolation");
+                }
+            }
+            Require(left>.002f && right>.0017f && smile>.0017f,id+" expressive range");
+        }
+        Console.WriteLine("Portrait PASS 32 edge patterns and 8 face reactions");
     }
 }

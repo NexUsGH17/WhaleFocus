@@ -41,7 +41,7 @@ namespace WhaleFocus
             reportPace.Reset();
             if(!string.IsNullOrEmpty(text)){PrepareSpeech();reportPace.Feed(text);}
         }
-        internal void PrepareSpeech(){listening=0;}
+        internal void PrepareSpeech(){listening=0;if(cast)cast.Fins?.Perk();}
         readonly CastGesture routine=new CastGesture();
         readonly List<Channel> smirks=new List<Channel>();
         CastAccessories extras;
@@ -53,7 +53,8 @@ namespace WhaleFocus
 
         internal void AfterLook(Transform head, Camera camera)
         {
-            if(Actor=="claude"){
+            var fins=cast?cast.Fins:null;
+            if(Actor=="claude" || fins!=null){
                 if(Application.isFocused && Input.GetMouseButton(0) && !Ai.ProjectAgent.Open &&
                    !SettingsPanel.IsOpen && !StatsPanel.IsOpen && !TodoPanel.IsOpen){
                     var center=camera.WorldToScreenPoint(head.TransformPoint(new Vector3(0,.202f,.035f)));
@@ -62,10 +63,12 @@ namespace WhaleFocus
                     Vector2 pointer=Input.mousePosition;
                     var delta=pointer-(Vector2)center;
                     delta.y*=1.48f;
-                    if(center.z>0 && delta.sqrMagnitude<radius*radius &&
+                    int side=fins?.SideAt(camera,pointer,radius)??0;
+                    if(center.z>0 && (side!=0 || delta.sqrMagnitude<radius*radius) &&
                         (Input.GetMouseButtonDown(0)||(Time.unscaledTime-strokeTime>.28f &&
                         Vector2.Distance(pointer,previousStroke)>radius*.24f)) && !OverControl(pointer)){
-                        strokeTime=Time.unscaledTime;previousStroke=pointer;routine.Stroke();
+                        strokeTime=Time.unscaledTime;previousStroke=pointer;
+                        if(fins!=null)fins.Perk(side,true);else routine.Stroke();
                     }
                 }
                 if(extras)extras.Blush(Gesture.blush);
@@ -89,7 +92,7 @@ namespace WhaleFocus
         }
         float listening = 4f;
         Ai.AiService voice;
-        void Listen() { if (isActiveAndEnabled && app && app.ArmBlend < .1f) listening = 0; }
+        void Listen() { if (isActiveAndEnabled && app && app.ArmBlend < .1f) PrepareSpeech(); }
         readonly List<Channel> eyelids = new List<Channel>();
         readonly List<Channel> smile = new List<Channel>();
         readonly List<Renderer> glints = new List<Renderer>();
@@ -274,6 +277,7 @@ namespace WhaleFocus
             foreach (var c in brows) c.Set(0);
 
             Gaze = Vector2.zero;
+            heldFor=0;fixation=Vector2.zero;stop=0;
             foreach (var c in hair) c.Set(0);
             foreach (var c in ends) c.Set(0);
             foreach (var c in drape) c.Set(0);
@@ -295,6 +299,24 @@ namespace WhaleFocus
         static float Ease(float x) => Mathf.SmoothStep(0, 1, x);
         static float Pulse(float t, float start, float rise, float end, float fall) =>
             Ease((t - start) / rise) * (1f - Ease((t - end) / fall));
+
+        // Ballistic changes of fixation with still intervals. Avoid frame
+        // noise, coupling to the blink scheduler, and drift after refocusing.
+        Vector2 fixation;
+        float heldFor;
+        int stop;
+        Vector2 FocusPoint(float work,float dt)
+        {
+            heldFor-=dt;
+            if(heldFor<=0){
+                float angle=actor*1.711f+(++stop)*2.39996f;
+                float strength=(stop%3==0?.24f:1f)*(.92f+.13f*Mathf.Cos(angle*.73f));
+                fixation=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle)*.54f)*strength;
+                heldFor=.79f+.67f*(1+Mathf.Sin(angle*2.25f));
+            }
+            float attentive=Pulse(listening,.02f,.15f,.69f,.52f);
+            return fixation*(1-.92f*attentive)*(1-.69f*work)*(1-Rest.grasp);
+        }
 
         void AnimateFace(float work, float t, float dt)
         {
@@ -326,7 +348,10 @@ namespace WhaleFocus
             target=Vector2.Lerp(target,new Vector2(-5.4f,1.8f),WindowLook);
             if(Actor!="openai")target.x+=Gesture.eyes;
             else target.x=Mathf.Lerp(target.x,CameraSide*5.8f,Gesture.eyes);
-            Gaze = Vector2.Lerp(Gaze, Vector2.ClampMagnitude(target, 8f), 1f - Mathf.Exp(-30f * dt));
+            float attend=Pulse(listening,.02f,.16f,.74f,.52f)*(1-work);
+            target=Vector2.Lerp(target,new Vector2(0,.65f),attend*.88f);
+            target+=FocusPoint(work,dt);
+            Gaze = Vector2.Lerp(Gaze, Vector2.ClampMagnitude(target, 8f), 1f - Mathf.Exp(-26f * dt));
 
             float greet = Pulse(returnAge, 0.40f, 0.48f, 1.65f, 1.25f);
             float ease = Pulse(t, 5.06f, 0.60f, 6.3f, 1.42f);
@@ -336,9 +361,10 @@ namespace WhaleFocus
             foreach (var c in vertical)c.Set(Mathf.Clamp(-Gaze.y/6f,-1,1)*open*open);
             foreach (var c in eyelids) c.Set(Blink);
             foreach (var r in glints) if (r) r.enabled = Blink < 0.26f;
-            foreach (var c in softEyes) c.Set(open * warmth * 0.22f);
-            foreach (var c in brows) c.Set(warmth * 0.54f);
-            warmth=Mathf.Max(warmth,Gesture.smile);
+            float answer=Pulse(listening,.28f,.42f,1.5f,.87f)*(1-work);
+            warmth=Mathf.Max(Mathf.Max(warmth,Gesture.smile),answer*.84f);
+            foreach (var c in softEyes) c.Set(open*open*warmth*(.47f+.34f*answer));
+            foreach (var c in brows) c.Set(Mathf.Clamp01(.18f*warmth+.81f*attend+.53f*greet*(1-work)));
             foreach(var c in smirks)c.Set(Gesture.smirk);
             float speech = Mathf.Max(reportPace.Open,voice ? voice.Mouth.Open : 0f);
             foreach (var c in lips) c.Set(speech);

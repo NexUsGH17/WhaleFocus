@@ -13,8 +13,8 @@ namespace WhaleFocus
         static readonly string[] Files={"ds","gpt","claude","glm","kimi","qwen","gemini","grok"};
         public string Id {get; private set;}
         internal Vector3 LipOffset {get;private set;}
-        Texture2D diffuse;
-        Material surface;
+        Texture2D diffuse,collar;
+        Material surface,neckline;
         static readonly int Emission=Shader.PropertyToID("_EmissionColor");
         Color fill;
         bool lit,initialized;
@@ -25,6 +25,7 @@ namespace WhaleFocus
             if(!shader || !shader.isSupported)shader=Shader.Find("Standard")??Shader.Find("Unlit/Texture");
             if(!shader)throw new InvalidOperationException("No character shader");
             var mat=new Material(shader){name=name,mainTexture=paint};
+            if(DesktopQuality.Level==0)mat.SetShaderPassEnabled("Always",false);
             if(mat.HasProperty("_Glossiness")){
                 mat.SetFloat("_Glossiness",gloss);
                 mat.EnableKeyword("_EMISSION");
@@ -57,7 +58,7 @@ namespace WhaleFocus
                 mat.SetVector("_TintRight",Tint(other<0?hue:other));
             }
             switch(Id){
-                case "deepseek":Set(new(103.5f,225,15.7f,17.5f),new(197.5f,225,15.6f,17.5f),0x269de4);break;
+                case "deepseek":Set(new(103.5f,225,15.7f,17.5f),new(197.5f,225,15.6f,17.5f),0x4790b5);break;
                 case "kimi":Set(new(110.4f,210.6f,14.7f,15.8f),new(201.3f,209.5f,14.6f,16),0x918add);break;
                 case "claude":Set(new(104.8f,180.5f,12.5f,14),new(188.2f,179.2f,12.5f,14),0xe4783c);break;
                 case "glm":Set(new(96.8f,208.6f,13.8f,15.8f),new(187.5f,207.3f,14,15.8f),0x918eb9);break;
@@ -82,6 +83,7 @@ namespace WhaleFocus
             fill=initialized?Color.Lerp(fill,target,1-Mathf.Exp(-3f*dt)):target;
             initialized=true;
             Light(surface,fill,day,work);
+            if(neckline)Light(neckline,fill,day,work);
             if(hands)hands.Relight(fill,day,work);
             sleeves?.Relight(fill,day,work);
         }
@@ -93,6 +95,8 @@ namespace WhaleFocus
             if(geometry)Destroy(geometry);
             if(trim)Destroy(trim);
             if(diffuse)Destroy(diffuse);
+            if(collar)Destroy(collar);
+            if(neckline)Destroy(neckline);
         }
         public static GameObject Spawn(string id,Transform parent,bool sit=true,bool animate=true)
         {
@@ -118,6 +122,7 @@ namespace WhaleFocus
         CastHands hands;
         SleeveFit sleeves;
         CastHair locks;
+        internal WhaleFins Fins {get;private set;}
         CompanionMotion movement;
         SkinnedMeshRenderer portrait;
         int speechShape=-1,blinkShape=-1;
@@ -126,8 +131,9 @@ namespace WhaleFocus
         void SyncExpression()
         {
             if(!portrait)return;
+            var gaze=movement && movement.isActiveAndEnabled?movement.Gaze/6f:Vector2.zero;
             var next=new Vector4(portrait.GetBlendShapeWeight(speechShape)*.01f,
-                portrait.GetBlendShapeWeight(blinkShape)*.01f,0,0);
+                portrait.GetBlendShapeWeight(blinkShape)*.01f,gaze.x,gaze.y);
             if(next==previous)return;
             surface.SetVector(Expression,next);
             previous=next;
@@ -137,8 +143,38 @@ namespace WhaleFocus
             SyncExpression();
             sleeves?.Pose();
             locks?.Animate(surface,movement,transform);
+            Fins?.Animate(movement);
         }
-        void AnimateMesh(Vector3[] pos,Vector3[] normals,Vector2[] uv,BoneWeight[] weights,int[] triangles,float[] folds,Vector3[] guide,Vector4[] regions)
+        // The chin spans head, neck and chest. A midpoint has to interpolate
+        // each joint by identity even when its order changes across an edge.
+        static BoneWeight MidSkin(BoneWeight a,BoneWeight b)
+        {
+            if(a.Equals(b))return a;
+            System.Span<int> bones=stackalloc int[8]{a.boneIndex0,a.boneIndex1,a.boneIndex2,a.boneIndex3,
+                b.boneIndex0,b.boneIndex1,b.boneIndex2,b.boneIndex3};
+            System.Span<float> values=stackalloc float[8]{a.weight0,a.weight1,a.weight2,a.weight3,
+                b.weight0,b.weight1,b.weight2,b.weight3};
+            for(int j=4;j<8 && values[j]>0;j++){
+                for(int i=0;i<4;i++)if(bones[i]==bones[j] && values[i]>0){
+                    values[i]+=values[j];values[j]=0;break;
+                }
+            }
+            float sum=0;
+            for(int i=0;i<4;i++){
+                for(int j=i+1;j<8;j++){
+                    if(values[j]<values[i] || (values[j]==values[i] && bones[j]>=bones[i]))continue;
+                    (values[i],values[j])=(values[j],values[i]);
+                    (bones[i],bones[j])=(bones[j],bones[i]);
+                }
+                sum+=values[i];
+            }
+            if(sum<=0)return a;
+            return new BoneWeight{
+                boneIndex0=bones[0],weight0=values[0]/sum,boneIndex1=bones[1],weight1=values[1]/sum,
+                boneIndex2=bones[2],weight2=values[2]/sum,boneIndex3=bones[3],weight3=values[3]/sum
+            };
+        }
+        void AnimateMesh(Vector3[] pos,Vector3[] normals,Vector2[] uv,BoneWeight[] weights,int[] triangles,float[] folds,Vector3[] guide,Vector4[] regions,int skull)
         {
             var face=new CastFace(Id);
             var verts=new System.Collections.Generic.List<Vector3>(pos);
@@ -160,45 +196,84 @@ namespace WhaleFocus
                 float facing=Vector3.Dot(ni,nj);
                 if(facing<.56f || facing>.998f)return -1;
                 var d=pos[j]-pos[i];
-                if(d.sqrMagnitude<.00010f || d.sqrMagnitude>.0036f)return -1;
+                float minEdge=pos[i].y>1.12f?.000043f:.00009f;
+                if(d.sqrMagnitude<minEdge || d.sqrMagnitude>.0036f)return -1;
                 // Project the two cubic Bezier control points onto the tangent
                 // planes, then evaluate the curve at its midpoint. Limit overshoot
                 // on elongated triangles commonly found in ribbon tips.
                 var offset=(nj*Vector3.Dot(nj,d)-ni*Vector3.Dot(ni,d))*.125f;
-                if(offset.sqrMagnitude<.000000030f)return -1;
+                if(offset.sqrMagnitude<.000000011f)return -1;
                 int index=Split(i,j);
                 verts[index]+=Vector3.ClampMagnitude(offset,.00185f);
                 return index;
             }
             int Split(int i,int j){
+                int index=verts.Count;
                 verts.Add((verts[i]+verts[j])*.5f);
                 ns.Add((ns[i]+ns[j]).normalized);tex.Add((tex[i]+tex[j])*.5f);
                 shading.Add((shading[i]+shading[j])*.5f);
                 hairMap.Add((hairMap[i]+hairMap[j])*.5f);
-                // Only subdivide rigid spans. Keep the existing facial binding.
-                bw.Add(bw[i].weight0>=bw[j].weight0?bw[i]:bw[j]);
-                return verts.Count-1;
+                bw.Add(Id=="deepseek"?MidSkin(bw[i],bw[j]):
+                    bw[i].weight0>=bw[j].weight0?bw[i]:bw[j]);
+                return index;
+            }
+            // A UV split can carry two different normals at the same edge.
+            // Reuse its curved midpoint so refinement cannot open the collar.
+            var throatEdges=Id=="deepseek"?
+                new System.Collections.Generic.Dictionary<(Vector3,Vector3),Vector3>():null;
+            int RefineFace(int i,int j){
+                int index=Split(i,j);
+                if(Id=="deepseek" && verts[i].y>1.146f && verts[j].y>1.146f){
+                    var p=verts[index];
+                    if(p.z>.002f && p.z<.081f && p.y<1.187f && Mathf.Abs(p.x)<.041f){
+                        // Follow the tangent planes at the throat. Leave sharp fabric
+                        // edges and the rigid spans handled by Curve untouched.
+                        if(throatEdges.TryGetValue((verts[i],verts[j]),out var shared) ||
+                           throatEdges.TryGetValue((verts[j],verts[i]),out shared)){
+                            verts[index]=shared;
+                            return index;
+                        }
+                        var d=verts[j]-verts[i];
+                        var a=ns[i];var b=ns[j];
+                        float strength=FocusMotion.Ease(Vector3.Dot(a,b),.16f,.64f);
+                        var offset=(b*Vector3.Dot(b,d)-a*Vector3.Dot(a,d))*.125f;
+                        verts[index]+=Vector3.ClampMagnitude(offset,.0013f)*strength;
+                        throatEdges[(verts[i],verts[j])]=verts[index];
+                    }
+                }
+                return index;
             }
             var original=triangles;
             if(DesktopQuality.Level>0)triangles=CastFace.SplitEdges(triangles,Curve);
-            triangles=face.Refine(triangles,Sample,Split);
+            triangles=face.Refine(triangles,Sample,RefineFace);
+            if(Id=="deepseek" && DesktopQuality.Level>0)
+                triangles=CastSculpt.RoundWhaleLocks(verts,triangles,Split);
             if(Id=="xai")for(int i=0;i<verts.Count;i++)
                 verts[i]+=Vector3.up*face.EyeLevel(Sample(i));
             locks.AddWisps(verts,ns,tex,bw,shading,hairMap,ref triangles);
+            int seam=triangles.Length;
+            if(Id=="deepseek")collar=CastSculpt.WhaleCollar(verts,tex,triangles,diffuse,Split,out seam);
             var speech=new Vector3[verts.Count];
             face.RestLips(original,verts.Count,Sample,(i,x,y,z)=>{
                 var closed=new Vector3(x,y,z);
                 speech[i]=verts[i]-closed;
                 verts[i]=closed;
             });
-            if(Id=="deepseek")for(int i=0;i<verts.Count;i++)
-                verts[i]+=Vector3.up*face.JawLift(Sample(i));
-            geometry.SetVertices(verts);geometry.SetNormals(ns);geometry.SetUVs(0,tex);
-            geometry.triangles=triangles;geometry.boneWeights=bw.ToArray();
+            if(Id=="deepseek")CastSculpt.ShapeWhaleJaw(verts,ns,bw,skull);
+            geometry.SetVertices(verts);geometry.SetUVs(0,tex);
+            geometry.subMeshCount=collar?2:1;
+            geometry.SetTriangles(triangles,0,seam,0);
+            if(collar)geometry.SetTriangles(triangles,seam,triangles.Length-seam,1);
+            Fins?.Skin(verts,bw);
+            geometry.boneWeights=bw.ToArray();
             var zones=new System.Collections.Generic.List<Vector4>(verts.Count);
+            // Preserve the original texture projection for the iris and lips.
+            var projection=verts.ToArray();
+            float rest=Id switch {"deepseek"=>2.5f,"glm"=>1.45f,"qwen"=>1.35f,"gemini"=>1.1f,"openai"=>.8f,"kimi"=>.95f,"xai"=>1.25f,_=>.68f};
             var blink=new Vector3[verts.Count];var smile=new Vector3[verts.Count];
             var gaze=new Vector3[verts.Count];
             var down=new Vector3[verts.Count];
+            var browArc=new Vector3[verts.Count];var cheekRise=new Vector3[verts.Count];
             var tips=Id=="deepseek"?new Vector3[verts.Count]:null;
             var smirk=Id=="kimi"?new Vector3[verts.Count]:null;
             for(int i=0;i<verts.Count;i++){
@@ -213,10 +288,29 @@ namespace WhaleFocus
                 var p=verts[i];
                 down[i].y=-.59f*shift;
                 var sample=Sample(i);
+                face.Reaction(sample,out browArc[i].y,out cheekRise[i].y);
+                float ease=face.RestLid(sample,0,rest);
+                blink[i].y+=face.RestLid(sample,lid,rest)-ease;
+                verts[i]+=Vector3.up*ease;
                 float skin=face.FaceWeight(sample);
                 float hair=(1-skin)*Mathf.Max(FocusMotion.Ease(p.y,1.16f,1.36f),
                     FocusMotion.Ease(-p.z,.09f,.17f)*FocusMotion.Ease(p.y,.64f,1.06f));
                 float fold=shading[i]*(1-skin);
+                if(Id=="deepseek" && p.y>1.135f && p.y<1.186f && p.z>.006f && p.z<.079f){
+                    // Round the small band of throat between collar and skull
+                    // without lighting the white fabric like the face.
+                    float Ease(float v,float lo,float hi)=>FocusMotion.Ease(v,lo,hi);
+                    float rim=1.137f+Mathf.Max(0,.056f-p.z)*.24f;
+                    float throat=(1-Ease(Mathf.Abs(p.x),.026f,.039f))*Ease(p.y,rim+.002f,rim+.011f)
+                        *(1-Ease(p.y,1.167f,1.186f))*Ease(p.z,.006f,.017f)*(1-Ease(p.z,.060f,.079f));
+                    if(throat>0){
+                        float below=1-Ease(p.y,1.154f,1.172f);
+                        var axis=new Vector3(p.x,-.0035f,p.z-.026f).normalized;
+                        ns[i]=Vector3.Lerp(ns[i],axis,throat*below*.56f).normalized;
+                        skin=Mathf.Max(skin,throat*.42f);
+                        fold*=1-.62f*throat;
+                    }
+                }
                 zones.Add(new Vector4(skin,hair,shift/.00225f,fold));
                 // Keep gaze, speech and eyelid vertices independent of nearby hair.
                 var region=hairMap[i];
@@ -228,12 +322,16 @@ namespace WhaleFocus
                     tips[i].y+=tail*.064f;tips[i].z+=tail*.034f;
                 }
             }
+            geometry.SetNormals(ns);
             geometry.SetUVs(1,zones);
-            geometry.SetUVs(2,verts);
+            geometry.SetUVs(2,projection);
+            geometry.SetVertices(verts);
             geometry.SetUVs(3,hairMap);
             if(smirk!=null)geometry.AddBlendShapeFrame("CastSmirk",100,smirk,null,null);
             geometry.AddBlendShapeFrame("CastSpeech",100,speech,null,null);
             geometry.AddBlendShapeFrame("EA_blink",100,blink,null,null);
+            geometry.AddBlendShapeFrame("EA_brow_happy",100,browArc,null,null);
+            geometry.AddBlendShapeFrame("EA_happy_eye",100,cheekRise,null,null);
             geometry.AddBlendShapeFrame("OD_corner_up",100,smile,null,null);
             geometry.AddBlendShapeFrame("CastLook",100,gaze,null,null);
             geometry.AddBlendShapeFrame("CastLookDown",100,down,null,null);
@@ -337,12 +435,15 @@ namespace WhaleFocus
             diffuse.filterMode=FilterMode.Trilinear;diffuse.anisoLevel=4;
             if(DesktopQuality.Level>0)diffuse.mipMapBias=DesktopQuality.Level==2?-.45f:-.32f;
             geometry=new Mesh{name=Id,indexFormat=IndexFormat.UInt32};
+            Vector4[] field=null;
             if(seated){
                 CastTrim.FitCollar(Id,bones,pos,weights);
-                locks=new CastHair(Id,Array.Find(bones,t=>t.name=="mixamorig:Head"));
-                var regions=locks.Map(pos,uv,weights,bones,diffuse,triangles);
-                diffuse.Apply(false,true);
+                int skull=Array.FindIndex(bones,t=>t.name=="mixamorig:Head");
+                locks=new CastHair(Id,skull>=0?bones[skull]:null);
+                var regions=field=locks.Map(pos,uv,weights,bones,diffuse,triangles);
                 var folds=SmoothSurface(pos,normals,triangles,weights,out var guide);
+                CastSculpt.Polish(pos,normals,guide,triangles,weights,folds,new CastFace(Id));
+                if(Id=="deepseek")CastSculpt.ShapeWhaleLocks(pos);
                 // FitHands has already partitioned both sleeves on all eight meshes.
                 int left=Array.FindIndex(bones,b=>b.name=="mixamorig:LeftUpLeg");
                 int right=Array.FindIndex(bones,b=>b.name=="mixamorig:RightUpLeg");
@@ -369,8 +470,9 @@ namespace WhaleFocus
                 sleeves=new SleeveFit(Id,bones,pos,weights,ref triangles);
                 sleeves.BindFolds(ref bones,ref bind);
                 locks.Bind(ref bones,ref bind,pos,weights,regions);
+                if(Id=="deepseek" && skull>=0)Fins=new WhaleFins(skull,ref bones,ref bind);
                 geometry.bindposes=bind;
-                AnimateMesh(pos,normals,uv,weights,triangles,folds,guide,regions);
+                AnimateMesh(pos,normals,uv,weights,triangles,folds,guide,regions,skull);
             }else{
                 geometry.bindposes=bind;
                 geometry.vertices=pos;geometry.normals=normals;geometry.uv=uv;geometry.triangles=triangles;
@@ -389,10 +491,16 @@ namespace WhaleFocus
                 if(speechShape>=0 && blinkShape>=0)portrait=skin;
             }
             skin.sharedMesh=geometry;skin.sharedMaterial=surface;skin.bones=bones;skin.rootBone=bones[0];
+            if(collar){
+                neckline=new Material(surface){name="Whale collar",mainTexture=collar};
+                neckline.SetShaderPassEnabled("Always",false);
+                skin.sharedMaterials=new[]{surface,neckline};
+            }
             skin.localBounds=new Bounds(new Vector3(0,.3f,0),new Vector3(2.6f,2.6f,2.6f));
             skin.quality=SkinQuality.Bone4;skin.updateWhenOffscreen=true;
             if(seated && surface.HasProperty("_IrisLeft"))
-                trim=new CastTrim(pos,weights,triangles).Build(Id,rig,bones,bind,surface);
+                trim=new CastTrim(pos,weights,triangles).Build(Id,rig,bones,bind,surface,uv,normals,diffuse,field);
+            if(seated)diffuse.Apply(false,true);
             if(sit)foreach(var bone in bones){
                 if(bone.name.EndsWith("UpLeg"))bone.localRotation=Quaternion.Euler(-89,0,0);
                 else if(bone.name.EndsWith("Leg"))bone.localRotation=Quaternion.Euler(89,0,0);

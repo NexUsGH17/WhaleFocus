@@ -52,6 +52,8 @@ Shader "WhaleFocus/Portrait"
             float3 links=saturate(3*t-float3(0,1,2));
             float wave=sin(29*bind.x+11*bind.z);
             float3 a=driver.xyz*(.138+.016*wave);
+            // Stagger the response along the length, with zero motion at the roots.
+            a.yz+=float2(driver.x-driver.y,driver.y-driver.z)*wave*.024;
             float3 b=driver.w*float3(.028,.066,.092)+.016*wave*driver.xyz;
             float3 invLen=rsqrt(1+a*a+b*b);
             float3 span=links*(.214*field.x);
@@ -59,7 +61,7 @@ Shader "WhaleFocus/Portrait"
 
             // The hanging locks have their own skinning joints. Only move
             // the short fringe and the free hair down the back here.
-            float flutter=field.z*_Bangs;
+            float flutter=field.z*_Bangs*(1+.19*wave);
             delta+=float3(.004*flutter, .0006*flutter*flutter, .0012*abs(flutter));
             position.xyz+=delta;
 
@@ -137,12 +139,16 @@ Shader "WhaleFocus/Portrait"
                     // Keep the pupil round as the upper lid comes down. Only
                     // the visible part of the iris should catch the window.
                     half closure=saturate(_Expression.y);
+                    q+=_Expression.zw*float2(.108,.073)*(1-closure)*(1-smoothstep(.32,.94,r));
                     q.y=lerp(q.y,.28,closure*.84);
                     r=length(q);
                     visible*=1-smoothstep(.58,.94,closure);
                     half glow=smoothstep(-.50,.75,q.y);
-                    half3 pigment=lerp(ink,tint,.27+.82*glow);
-                    pigment+=glow*half3(.18,.16,.093);
+                    half3 pigment=lerp(ink,tint,.22+.76*glow);
+                    pigment+=glow*half3(.16,.145,.114);
+                    half2 horizon=float2(q.x, q.y+.25-.18*q.x*q.x);
+                    half skylight=(1-smoothstep(.09,.34,abs(horizon.y)))*smoothstep(.14,.73,abs(q.x));
+                    pigment+=half3(.105,.113,.159)*skylight;
                     float2 spokes=q/max(r,.05);
                     // Soft radial grain only at portrait size.
                     float2 twice=2*spokes.x*spokes.yx-float2(0,1);
@@ -156,16 +162,16 @@ Shader "WhaleFocus/Portrait"
                     pigment+=tint*.092*(1-smoothstep(.02,.10,abs(d-.335)));
                     pigment*=1-.18*(1-smoothstep(-.68,-.17,q.y));
                     half crescent=(1-smoothstep(.03,.22,abs(r-.665)))*smoothstep(.32,.71,q.y);
-                    pigment+=half3(.21,.209,.164)*crescent;
+                    pigment+=half3(.135,.151,.134)*crescent;
                     // Two window reflections. Filter out the small one first.
-                    float2 sun=q+float2(.183,.397)+float2(.086,.047)*view.xy;
+                    float2 sun=q+float2(.248,.357)+float2(.086,.047)*view.xy;
                     float aa=min(res,.24)*.55;
                     half gleam=1-smoothstep(.136-aa,.188+aa,length(sun));
                     half glint=1-smoothstep(.046-aa,.095+aa,length(q-float2(.384,.31)));
                     pigment=lerp(pigment,half3(1,1,.995),max(gleam,glint*.85));
                     half lightLine=1-smoothstep(.024,.086+aa,abs(r-.735));
-                    pigment+=half3(.18,.20,.25)*lightLine*smoothstep(.18,.70,q.y);
-                    result=lerp(original,pigment,visible*.90);
+                    pigment+=half3(.125,.14,.166)*lightLine*smoothstep(.18,.70,q.y);
+                    result=lerp(original,pigment,visible*.965);
                 }
                 return result;
             }
@@ -198,6 +204,40 @@ Shader "WhaleFocus/Portrait"
                 return base;
             }
 
+            // Both the forehead and the fringe carry pieces of the original
+            // eyebrow. Separate them by depth in the unposed mesh (mm).
+            // The curve belongs to the forehead, so moving hair can occlude it.
+            half WhaleBrows(float4 rest, inout half3 paint, inout half hair, inout half fibers) {
+                float x=abs(rest.x)*1000;
+                float y=rest.y*1000-1275;
+                float gap=rest.z*1000-(119.3-.00465*x*x);
+                float t=saturate((x-21)/43);
+                float arch=16.5*t*(1-t)-1.7*t-3.5*t*t*t-1.2;
+                float dist=abs(y-arch);
+                float aa=clamp(fwidth(y-arch)*.64+.1,.20,4.2);
+                half ink=0;
+                UNITY_BRANCH if(rest.w<1.5 && rest.w>-.5 && x>14 && x<74 &&
+                                y> -24 && y<45 && gap> -7 && gap<36){
+                    half forehead=1-smoothstep(3.6,7.5,gap);
+                    half span=smoothstep(14,23,x)*(1-smoothstep(62,71,x));
+                    half repair=span*smoothstep(-10,-4,y)*(1-smoothstep(20,30,y));
+                    half clear=forehead*repair;
+                    paint=lerp(paint,half3(.99,.947,.901),clear);
+                    // Reconnect the ink-stained edges to their blue locks.
+                    // Avoid a horizontal break where the pointed fringe passes
+                    // the tail. Continue to the tip only on the forward layer.
+                    half fade=smoothstep(-22,-14,y)*(1-smoothstep(28,43,y));
+                    half dye=span*(1-forehead)*fade*(1-smoothstep(30,36,gap));
+                    half3 blue=lerp(half3(.468,.51,.704),half3(.336,.408,.627),smoothstep(-4,23,y));
+                    paint=lerp(paint,blue,dye*.98);
+                    hair=fibers=lerp(fibers*(1-clear),1,dye);
+                    float width=(.62+.385*smoothstep(.0,.34,t))*(1-smoothstep(.41,1,t));
+                    ink=(1-smoothstep(width-aa,width+aa,dist))*saturate(width/aa*1.3);
+                    ink*=forehead*smoothstep(0,.20,t)*(1-smoothstep(.87,1,t));
+                }
+                return ink;
+            }
+
             half3 Setting(half3 n,half3 v,half4 surface) {
                 half metal=1-step(2.5,surface.w);
                 half glass=step(2.5,surface.w)*(1-step(3.5,surface.w));
@@ -208,6 +248,12 @@ Shader "WhaleFocus/Portrait"
                 half3 bounce=reflect(-v,n);
                 half band=smoothstep(.25,.71,bounce.y);
                 half front=saturate(dot(n,l)*.46+.54);
+                if(surface.w>4.5){
+                    half shade=smoothstep(-.32,.51,dot(n,l));
+                    half3 fabric=surface.rgb*(.71+.19*shade+.12*front);
+                    fabric+=half3(.049,.060,.107)*smoothstep(.62,.98,dot(n,h));
+                    return fabric*lerp(half3(.68,.68,.81),half3(1,.975,1),_Day)+.018*_Desk;
+                }
                 half3 paint=surface.rgb*(.57+.42*front+.28*metal*band);
                 paint+=glass*half3(.19,.265,.31)*saturate(-n.y+.26)*(.6+fres);
                 paint+=lerp(half3(.96,.98,1),surface.rgb,metal*.74)*(.68*spec+.14*band+.23*fres*fres);
@@ -217,7 +263,7 @@ Shader "WhaleFocus/Portrait"
             half4 frag(Varyings i) : SV_Target {
                 half3 N=normalize(i.n);
                 half3 V=normalize(i.v);
-                UNITY_BRANCH if(i.rest.w>1.5){
+                UNITY_BRANCH if(i.rest.w>1.5 && i.rest.w<5.5){
                     half3 setting=Setting(N,V,i.rest);
                     #ifndef UNITY_COLORSPACE_GAMMA
                         setting=GammaToLinearSpace(setting);
@@ -230,16 +276,31 @@ Shader "WhaleFocus/Portrait"
                 // mask. Plain RGB imports, clothing and hand palettes use 1.
                 half fibers=saturate((1-atlas.a)*2)*saturate(_Sculpt);
                 half3 low=tex2Dbias(_MainTex,float4(i.uv,0,1.22)).rgb;
+                half3 wash=tex2Dbias(_MainTex,float4(i.uv,0,2.32)).rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
                     paint=LinearToGammaSpace(paint);
                     low=LinearToGammaSpace(low);
+                    wash=LinearToGammaSpace(wash);
                 #endif
                 // The masks travel with the skinned mesh, including the eyelids.
                 half face=i.mask.x, hair=fibers, eyes=i.mask.z;
+                if(i.rest.w>5.5){
+                    face=eyes=0;
+                    hair=fibers=1;
+                    wash=low=paint=i.mask.xyz;
+                }
                 // Do not amplify salt-and-pepper transfer noise on the fringe.
                 half contrast=length(paint-low);
                 half clean=smoothstep(.015,.13,contrast);
-                paint=saturate(paint+clamp((paint-low)*lerp(-.30,.16+.21*eyes,clean),-.025,.025));
+                // Keep ink and trim edges. Suppress the unrelated high-frequency
+                // albedo grains that came from the original image projection.
+                half similarity=1-smoothstep(.044,.205,length(paint-wash));
+                half quiet=similarity*(1-eyes)*saturate(_Sculpt);
+                paint=lerp(paint,low,.52*quiet);
+                paint=lerp(paint,wash,quiet*(.33+.32*fibers));
+                paint=saturate(paint+clamp((paint-low)*(.07+.16*eyes)*clean,-.019,.019));
+                half eyebrow=0;
+                if(_WhaleHair>.5) eyebrow=WhaleBrows(i.rest,paint,hair,fibers);
                 // Two stray pieces of the white headband baked onto the blue
                 // parting and into the rear locks of the whale portrait.
                 if(_WhaleHair>.5){
@@ -279,6 +340,24 @@ Shader "WhaleFocus/Portrait"
                     paint=i.rest.xyz;
                     hair=fibers=1;
                 }
+                if(_WhaleHair>.5){
+                    // Separate the blue locks from the old cyan transfer. Keep the
+                    // underlayer lighter, with the same hue family as the fringe.
+                    float3 r=i.rest.xyz;
+                    float sideLock=smoothstep(.033,.054,abs(r.x))*smoothstep(.99,1.07,r.y)*(1-smoothstep(1.18,1.23,r.y))
+                        *smoothstep(.038,.081,r.z)*(1-smoothstep(.09,.134,abs(r.x)));
+                    half blue=smoothstep(.10,.25,paint.b-paint.r);
+                    half outside=smoothstep(.095,.156,abs(r.x))*smoothstep(.74,.94,r.y)*(1-smoothstep(.014,.09,r.z));
+                    half fringe=smoothstep(1.22,1.27,r.y)*smoothstep(.055,.09,r.z);
+                    half locks=max(fibers,max(outside,max(sideLock,fringe))*blue*(1-eyes));
+                    if(i.rest.w<-.5)locks=1;
+                    half value=saturate(dot(paint,half3(.19,.55,.26)));
+                    half3 midnight=lerp(half3(.045,.066,.168),half3(.147,.242,.419),smoothstep(.10,.46,value));
+                    midnight+=half3(.165,.213,.239)*smoothstep(.42,.87,value);
+                    midnight+=half3(.01,.021,.06)*smoothstep(.11,.34,paint.b-paint.g);
+                    paint=lerp(paint,midnight,locks*.91);
+                    hair=fibers=locks;
+                }
                 half luma=dot(paint,half3(.24,.65,.11));
                 paint=lerp(luma.xxx,paint,1.04+.09*eyes);
                 // A finite pool of amber light by the desk and a wider window source.
@@ -307,7 +386,7 @@ Shader "WhaleFocus/Portrait"
                 half3 color=paint*tint;
                 half grazing=1-saturate(dot(N,V));
                 half edge=smoothstep(.49,.93,grazing);
-                half rim=edge*saturate(.5+side)*(.049+.105*hair)*(1-face);
+                half rim=edge*saturate(.5+side)*(.047+.078*hair)*(1-face);
                 // Keep enough contact tone at folds, cuffs and adjacent fingers.
                 color*=1-_Sculpt*i.mask.w*half3(.22,.207,.17);
                 color*=1-edge*(1-face)*(.152-.065*hair);
@@ -357,11 +436,76 @@ Shader "WhaleFocus/Portrait"
                 color+=rear*(paint*(.29*(light-.68)-.082+.038*thread)+clamp(fold*1.6,-.07,.07));
                 color+=rear*glimmer*(half3(1,.70,.42)*warmPool+.66*reflected*(.22+.78*window))*(.46-.117*luma);
                 color*=1-rear*.21*(1-smoothstep(.55,.90,i.world.y));
+                // A broad light band follows the dome, with a tighter broken
+                // reflection on the ridge of each lock. Filter both in screen space.
+                float rootHeight=1.344-((_IrisLeft.y+_IrisRight.y)*.5-225)*.00089;
+                float dome=p.y-rootHeight+.035*abs(p.x)+.010*sin(p.x*23+1.6)+.017*N.y;
+                float hilite=dome-.015-.011*N.x+.018*V.y;
+                half support=smoothstep(.04,.74,N.y+.34);
+                half crownBand=1-smoothstep(.004,.019,abs(hilite));
+                half ridge=1-smoothstep(.0015,.0055+fwidth(hilite),abs(hilite+.004+.002*sin(96*p.x)));
+                half shineCut=smoothstep(.22,.68,comb*.67+.24*flank+.16*thread+.19);
+                half3 laceLight=lerp(half3(.4,.48,.73),half3(.74,.83,1.0),_Day);
+                half3 silk=laceLight*(.123*crownBand+.089*ridge*shineCut)*support;
+                half softShade=smoothstep(-.20,.31,side+.12*N.y);
+                half3 shaded=color*(.864+.103*softShade+.028*wrap);
+                half3 strand=shaded+silk*(1-.68*luma)+half3(.017,.017,.028)*flank;
+                strand+=half3(.017,.032,.062)*edge*window;
+                color=lerp(color,strand,fibers*(1-eyes));
+                // The extra locks have their own transverse and longitudinal
+                // coordinates. Carry one broad window reflection over the crown
+                // and break it at each ridge, with footprint filtering at room scale.
+                if(i.rest.w>6.5){
+                    float u=i.uv.x, path=i.uv.y;
+                    float phase=u+.135*sin(path*6.1+p.z*14);
+                    float px=max(.007,fwidth(phase));
+                    float lane=1-smoothstep(.05,.10+px,abs(phase+.29));
+                    float groove=1-smoothstep(.015,.043+px,abs(phase-.41));
+                    float safe=1-smoothstep(.14,.44,px);
+                    half seam=smoothstep(.49,.99,abs(u));
+                    half plane=smoothstep(-.41,.06,u+.20*N.y);
+                    half3 ink=lerp(color,i.mask.xyz*tint*.67,.29);
+                    ink*=.98+.082*plane-.105*seam;
+                    ink+=safe*(lane*half3(.018,.028,.046)-groove*half3(.019,.027,.042));
+                    float span=p.y-(rootHeight-.013)+.145*abs(p.x)+.0055*N.y-.009*V.y;
+                    float blaze=span+.0045*u*u+.0022*u+.0016*sin(12*phase);
+                    float softness=max(.0016,fwidth(blaze));
+                    float sheenWidth=.0054+.004*smoothstep(-.64,-.04,u)-.003*smoothstep(.31,.9,u);
+                    half bridge=(1-smoothstep(sheenWidth,sheenWidth+softness,abs(blaze)));
+                    half broken=1-smoothstep(.68,.92,abs(u));
+                    half shineLevel=(.62+.31*window+.12*wrap)*(.56+.44*_Day);
+                    half glintLine=1-smoothstep(.001,.002+softness,abs(blaze-.010));
+                    half lightBreak=broken*(bridge*(.74+.26*lane*safe)+glintLine*.28);
+                    ink+=lightBreak*shineLevel*half3(.126,.162,.216);
+                    half skirt=1-smoothstep(1.13,1.27,p.y);
+                    half sweepLight=smoothstep(-.16,.53,N.y)*(.5+.5*window);
+                    ink+=skirt*half3(.026,.045,.078)*sweepLight*(1-.70*seam);
+                    ink+=half3(.014,.029,.052)*window*edge*skirt;
+                    float yarn=u*13.8+1.18*sin(path*5+p.x*17);
+                    half fine=(1-smoothstep(.53,2.36,fwidth(yarn)))*broken;
+                    ink*=1+fine*(.027*sin(yarn)+.013*sin(2.28*yarn+3.1));
+                    color=ink;
+                }
+                // Keep the deep roots. Use the rest-space height of each lock so the
+                // blue-to-aqua transition stays on the fibre when the head tilts.
+                if(_WhaleHair>.5){
+                    half tuft=saturate(fibers)*(1-eyes)*(1-face);
+                    float reach=(1-smoothstep(.755,1.237,p.y+.019*sin(p.x*25+p.z*21)));
+                    half frontCurl=smoothstep(.032,.086,p.z)*smoothstep(.038,.065,abs(p.x))
+                        *(1-smoothstep(.106,.145,abs(p.x)))*(1-smoothstep(1.09,1.215,p.y));
+                    half deep=1-smoothstep(.014,.068,p.z);
+                    half island=smoothstep(.015,.135,paint.b-paint.r);
+                    half lift=tuft*island*max(reach*max(deep,smoothstep(.136,.187,abs(p.x))),frontCurl*.72);
+                    half value=saturate(dot(color,half3(.18,.56,.26)));
+                    half3 sea=half3(.065,.305,.43)+half3(.49,.89,.82)*value;
+                    sea*=.75+.17*_Day+.12*window;
+                    color=lerp(color,sea,lift*.74);
+                }
                 // Small highlights in the iris reflect the window, independent
                 // of the broad cheek shading on the surrounding geometry.
                 half3 jewel=Iris(paint,pixel,eyes,V);
                 color+=(jewel-paint)*tint;
-                color+=.14*eyes*smoothstep(.61,.94,dot(jewel,half3(.24,.65,.11)));
+                color+=.116*eyes*smoothstep(.61,.94,dot(jewel,half3(.24,.65,.11)));
                 float2 offset=pixel-float2((_IrisLeft.x+_IrisRight.x)*.5,(_IrisLeft.y+_IrisRight.y)*.5);
                 float2 cheek=(float2(abs(offset.x),offset.y)-float2(53,23))/float2(27,13);
                 half blush=face*saturate((paint.r-paint.b)*8)*saturate(1-dot(cheek,cheek));
@@ -377,6 +521,46 @@ Shader "WhaleFocus/Portrait"
                 nose.y-=1.07;
                 half shade=saturate(1-dot(nose,nose));
                 color+=skin*(tip*half3(.059,.046,.032)-shade*half3(.029,.048,.041));
+                // Soft portrait lighting. Pigment and ambient light travel with the
+                // head, while a small amount of actual window and lamp shading remains.
+                half skinHue=smoothstep(.003,.066,paint.r-paint.b);
+                half complexion=face*(1-hair)*smoothstep(.38,.71,luma)*skinHue;
+                float2 underEye=(float2(abs(offset.x)-50,offset.y-26))/float2(38,19);
+                half flush=1-smoothstep(.07,1.12,dot(underEye,underEye));
+                float2 muzzle=float2(offset.x/37,(offset.y-38)/38);
+                half centre=1-smoothstep(0,1,dot(muzzle,muzzle));
+                half3 peach=lerp(half3(.977,.805,.738),half3(1,.906,.828),saturate(.22+.62*centre+.2*light));
+                peach+=clamp(paint-low,-.026,.026)*.27;
+                peach+=half3(.047,-.067,-.044)*flush;
+                peach*=lerp(half3(.78,.74,.83),half3(.98,.971,.985),_Day);
+                peach+=half3(.070,.037,.008)*warmPool+half3(.016,.025,.05)*window;
+                peach+=half3(.047,.036,.02)*tip-half3(.053,.08,.065)*shade;
+                half lipsMask=1-smoothstep(.9,1.75,abs(pixel.y-_LipLine.y)*.16+abs(pixel.x-_LipLine.x)*.037);
+                // DeepSeek's open mouth is painted on the mesh. Mask only its
+                // red pigment so the surrounding skin receives full portrait
+                // lighting, even when the speech blend shape closes the mouth.
+                if(_WhaleHair>.5)
+                    lipsMask*=smoothstep(.083,.183,paint.r-paint.g)*1.28;
+                color=lerp(color,peach,complexion*(.74-.42*lipsMask)*(1-eyes));
+                // A warm reflected shadow at the temple and beneath the upper lash.
+                half browShade=(1-smoothstep(-8,17,offset.y))*smoothstep(5,27,abs(offset.x));
+                color*=1-browShade*complexion*half3(.026,.064,.061);
+                // Keep the eye socket in the shadow of the forelock and
+                // soften the light as the cheek turns under the jaw.
+                half lateral=abs(offset.x);
+                float fall=7-abs(offset.x+4)*.58;
+                half brow=(1-smoothstep(fall-4,fall+7,offset.y))*(1-smoothstep(20,50,lateral));
+                half temple=smoothstep(44,82,lateral)*(1-smoothstep(5,38,offset.y));
+                half under=smoothstep(35,62,pixel.y-_LipLine.y);
+                half occlusion=saturate(max(brow,.83*temple)+under);
+                color*=1-complexion*(1-eyes)*occlusion*half3(.046,.108,.098);
+                // Softly roll the terminator across the face. White pleats
+                // and sleeves keep their cooler bounce on the window side.
+                half shadeSide=1-smoothstep(-.37,.29,key+.16*side);
+                half fabric=smoothstep(.48,.89,luma)*(1-face)*(1-fibers);
+                color*=1-shadeSide*(fabric*half3(.139,.118,.072)+complexion*half3(.058,.077,.059));
+                color+=saturate(key)*complexion*half3(.041,.012,.003);
+                color=lerp(color,half3(.216,.198,.288)*tint,eyebrow*.84);
                 color=Lips(color,pixel,tint,face*(1-hair));
                 // Very light contact under painted bangs and collar seams.
                 half proximity=(1-smoothstep(.20,.98,abs(offset.y+8)*.037))*face;
@@ -385,6 +569,69 @@ Shader "WhaleFocus/Portrait"
                     color=GammaToLinearSpace(color);
                 #endif
                 return half4(color,1);
+            }
+            ENDCG
+        }
+        // A restrained, coloured silhouette. Offset away from the eye to
+        // avoid outlining every small crease in the scan. Keep the width in
+        // screen pixels within limits at both room and portrait distances.
+        Pass
+        {
+            Name "Always"
+            Tags { "LightMode"="Always" }
+            Cull Front
+            ZWrite On
+            CGPROGRAM
+            #pragma target 3.0
+            #pragma vertex edgeVertex
+            #pragma fragment edgePixel
+            sampler2D _MainTex;
+            half _Day, _WhaleHair;
+            struct EdgeIn {
+                float4 p:POSITION; float3 n:NORMAL; float2 uv:TEXCOORD0;
+                float4 mask:TEXCOORD1; float4 rest:TEXCOORD2; float4 locks:TEXCOORD3;
+            };
+            struct EdgeOut {
+                float4 p:SV_POSITION; float2 uv:TEXCOORD0; half4 dye:TEXCOORD1; half coverage:TEXCOORD2;
+            };
+            EdgeOut edgeVertex(EdgeIn a) {
+                EdgeOut o;
+                MoveLocks(a.p,a.n,a.rest.xyz,a.locks);
+                Cushion(a.p,a.rest.xyz);
+                float3 eye=UnityObjectToViewPos(a.p);
+                float3 n=normalize(mul((float3x3)UNITY_MATRIX_IT_MV,a.n));
+                float texel=2*abs(eye.z)/max(1,_ScreenParams.y*abs(UNITY_MATRIX_P._m11));
+                float width=clamp(texel*.79,.00023,.00104);
+                if(a.rest.w<1.5)width*=1-.38*a.mask.x;
+                if(a.rest.w>1.5 && a.rest.w<5.5)width*=.47;
+                if(a.rest.w>6.5)width*=.36;
+                eye.xy+=width*n.xy;
+                eye.z-=width*2.38;
+                o.p=mul(UNITY_MATRIX_P,float4(eye,1));
+                o.uv=a.uv;
+                o.dye=half4(a.rest.w>5.5?a.mask.xyz:a.rest.xyz,step(1.5,a.rest.w));
+                if(a.locks.w<0)o.dye=half4(a.locks.xyz,1);
+                // The folded apron and underskirt intersect in the seated
+                // pose. Their back faces must not ink over the embroidery.
+                o.coverage=(_WhaleHair>.5 && a.rest.w<1.5 && a.locks.w>=0)
+                    ? a.rest.y-.864 : 1;
+                return o;
+            }
+            half4 edgePixel(EdgeOut i):SV_Target{
+                clip(i.coverage);
+                half3 c=tex2D(_MainTex,i.uv).rgb;
+                #ifndef UNITY_COLORSPACE_GAMMA
+                    c=LinearToGammaSpace(c);
+                #endif
+                c=lerp(c,i.dye.xyz,i.dye.w);
+                half warm=smoothstep(.026,.14,c.r-c.b);
+                half pale=smoothstep(.39,.88,dot(c,half3(.24,.6,.16)));
+                c=c*(half3(.438,.40,.454)+.235*pale)+half3(.024,.022,.056)+warm*half3(.056,.021,.008);
+                c*=lerp(.79,1.0,_Day);
+                #ifndef UNITY_COLORSPACE_GAMMA
+                    c=GammaToLinearSpace(c);
+                #endif
+                return half4(c,1);
             }
             ENDCG
         }

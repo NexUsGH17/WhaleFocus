@@ -12,7 +12,7 @@ namespace WhaleFocus
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
-        public const string ReleaseVersion = "0.9.6";
+        public const string ReleaseVersion = "0.9.7";
 
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;

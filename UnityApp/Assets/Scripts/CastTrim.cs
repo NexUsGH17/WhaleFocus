@@ -6,7 +6,7 @@ namespace WhaleFocus
     // Small raised settings fitted over the corresponding painted ornaments.
     // Coordinates are millimetres in the original, upright mesh. The backing
     // and the bevel share the local skin weights of the underlying garment.
-    internal sealed class CastTrim
+    internal sealed partial class CastTrim
     {
         readonly List<Vector3> points=new();
         readonly List<Vector4> finish=new();
@@ -19,14 +19,20 @@ namespace WhaleFocus
         readonly Vector3[] pos;
         readonly BoneWeight[] weights;
         readonly List<int> patch=new();
+        readonly List<int> crown=new();
 
         internal CastTrim(Vector3[] vertices,BoneWeight[] binding,int[] triangles)
         {
             pos=vertices;
+            IndexHair(triangles);
             weights=binding;
             for(int i=0;i<triangles.Length;i+=3){
                 int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
                 bool Outside(Vector3 p)=>Mathf.Abs(p.x)>.095f||p.y<.85f||p.y>1.25f||p.z<-.01f;
+                var o=pos[a];
+                if(o.y>1.15f && o.y<1.46f && Mathf.Abs(o.x)<.116f && o.z>.028f){
+                    crown.Add(a);crown.Add(b);crown.Add(c);
+                }
                 if(Outside(pos[a])&&Outside(pos[b])&&Outside(pos[c]))continue;
                 patch.Add(a);patch.Add(b);patch.Add(c);
             }
@@ -48,6 +54,19 @@ namespace WhaleFocus
                 if(h<=0)continue;
 
                 var (hold,neckShare)=FocusMotion.Collar(id,p.x,p.y,p.z);
+                // Keep the forward underside with the skull. The neck bends
+                // behind it. Both meet the garment at its stationary upper edge.
+                if(id=="deepseek" && p.y>1.142f && p.y<1.203f && p.z>.006f && Mathf.Abs(p.x)<.056f){
+                    float Ease(float v,float lo,float hi)=>FocusMotion.Ease(v,lo,hi);
+                    float middle=(1-Ease(Mathf.Abs(p.x),.031f,.056f))*Ease(p.z,.006f,.027f)
+                        *(1-Ease(p.y,1.182f,1.203f));
+                    float forward=Ease(p.z,.052f,.078f);
+                    float lower=Ease(p.y,1.145f,1.184f);
+                    float chin=Ease(p.y,1.144f,1.152f)*forward;
+                    float share=Mathf.Lerp(lower,1,chin);
+                    hold=Mathf.Lerp(hold,1-share,middle);
+                    neckShare=Mathf.Lerp(neckShare,.78f*Ease(p.y,1.14f,1.16f),middle);
+                }
                 if(hold<=0)continue;
                 // Preserve all arm/spine shares even on four-way seams.
                 bool hasChest=w.boneIndex0==body||w.boneIndex1==body||
@@ -119,7 +138,7 @@ namespace WhaleFocus
         static Vector4 Surface(int rgb,float value,int type)=>
             new Vector4((rgb>>16)*value/255f,((rgb>>8)&255)*value/255f,(rgb&255)*value/255f,type);
 
-        void Set(float mmX,float mmY,float size,int rim,int stone,Cut cut=Cut.Round,int type=Glass)
+        void Set(float mmX,float mmY,float size,int rim,int stone,Cut cut=Cut.Round,int type=Glass,float lift=0)
         {
             float x=.001f*mmX,y=.001f*mmY,r=.001f*size;
             float depth=Front(x,y,out int anchor);
@@ -128,7 +147,7 @@ namespace WhaleFocus
             float dx=Mathf.Clamp((Front(x+h,y,out _)-Front(x-h,y,out _))/(2*h),-.38f,.38f);
             float dy=Mathf.Clamp((Front(x,y+h,out _)-Front(x,y-h,out _))/(2*h),-1.1f,.55f);
             var normal=new Vector3(-dx,-dy,1).normalized;
-            var origin=new Vector3(x,y,depth)+normal*(r*.034f);
+            var origin=new Vector3(x,y,depth)+normal*(r*.034f)+Vector3.forward*lift;
             float relief=cut==Cut.Round?.88f:.55f;
             // Sample the curved backing once per spoke, then interpolate the
             // remaining rings so a star's four tips lie flush against the cloth.
@@ -193,14 +212,19 @@ namespace WhaleFocus
             }
         }
 
-        internal Mesh Build(string id,Transform rig,Transform[] bones,Matrix4x4[] bind,Material material)
+        internal Mesh Build(string id,Transform rig,Transform[] bones,Matrix4x4[] bind,Material material,Vector2[] uv,Vector3[] normals,Texture2D paint,Vector4[] field)
         {
+            if(id!="deepseek")IndexBinding(bones,field);
+            FramingLocks(id,bones);
             switch(id){
                 case "deepseek":
-                    Set(2,1104,10,Brass,0x26bfdc);
+                    WhaleRibbon();
+                    Set(2,1104,10.6f,Brass,0x26bfdc,lift:.0118f);
                     foreach(float y in new[]{1024,996.5f,963})Set(-1.75f,y,5.1f,Ink,0x27284c,Cut.Round,Enamel);
                     Set(34.6f,931,6.4f,Brass,Brass,Cut.Round,Metal);
                     Set(-35,931,6.4f,Brass,Brass,Cut.Round,Metal);
+                    Set(31.5f,895.5f,6.15f,Brass,Brass,Cut.Round,Metal);
+                    Set(-31.5f,895.5f,6.15f,Brass,Brass,Cut.Round,Metal);
                     break;
                 case "kimi":
                     Set(-11,1125,17.1f,Silver,0);
@@ -234,14 +258,43 @@ namespace WhaleFocus
                     Set(0,1026,9,Brass,0xfcaf74,Cut.Square);
                     break;
             }
+            Tailor(id);
+            int layerStart=points.Count;
+            if(id=="deepseek")WhaleLayers(bones);else PortraitLayers(id,bones);
             if(points.Count==0)return null;
             var mesh=new Mesh{name="Cast garment settings"};
-            mesh.SetVertices(points);mesh.SetUVs(2,finish);mesh.SetTriangles(indices,0);
+            mesh.SetVertices(points);mesh.SetTriangles(indices,0);
+            mesh.RecalculateNormals();
+            var shaped=mesh.normals;
+            var pigment=new Vector4[points.Count];
+            var fields=new Vector4[points.Count];
+            var strands=flow.Count==0?null:new Vector2[points.Count];
+            for(int i=0;i<points.Count;i++){
+                if(i>=layerStart){
+                    int j=i-layerStart;
+                    var colour=finish[i];var point=points[i];
+                    pigment[i]=new Vector4(colour.x,colour.y,colour.z,0);
+                    shaped[i]=layerNormals[j];
+                    if(cutGuide!=null && point.z>.055f && point.y>cutGuide.eye*.001f+.027f && flow[j].y<.51f)
+                        pigment[i]=MergeRoot(point,colour,ref shaped[i],uv,normals,paint);
+                    fields[i]=bend[j];
+                    finish[i]=new Vector4(point.x,point.y,point.z,HairLayer);
+                    strands[i]=flow[j];
+                    continue;
+                }
+                if(finish[i].w!=Fringe)continue;
+                var p=points[i];
+                pigment[i]=MergeRoot(p,finish[i],ref shaped[i],uv,normals,paint);
+                finish[i]=new Vector4(p.x,p.y,p.z,Fringe);
+                fields[i].z=FocusMotion.Ease(-p.y,-1.325f,-1.240f)*(Mathf.Abs(p.x)>.041f?.19f:.61f);
+            }
+            if(strands!=null)mesh.SetUVs(0,strands);
+            mesh.SetUVs(1,pigment);mesh.SetUVs(2,finish);
             // This renderer shares the portrait material with the animated hair.
             // Supply an explicit zero hair mask instead of a missing UV stream.
-            mesh.SetUVs(3,new Vector4[points.Count]);
+            mesh.SetUVs(3,fields);
             mesh.bindposes=bind;mesh.boneWeights=skin.ToArray();
-            mesh.RecalculateNormals();mesh.RecalculateBounds();
+            mesh.normals=shaped;mesh.RecalculateBounds();
             var go=new GameObject("Garment settings");
             go.transform.SetParent(rig,false);
             var renderer=go.AddComponent<SkinnedMeshRenderer>();

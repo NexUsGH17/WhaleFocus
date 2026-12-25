@@ -1,10 +1,18 @@
-# WhaleFocus 0.9.6
+# WhaleFocus 0.9.7
 
 WhaleFocus 是一款 Windows 桌面 3D 番茄钟。八个角色可以陪你专注、听歌，也能在休息时聊两句。计时、待办和本地陪伴离线可用。接入大模型后，你还可以让角色帮忙读代码、查找文件，任务进度会显示在她面前的屏幕上。
 
-**[下载 Windows x64 版（ZIP，约 237 MiB）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.6/WhaleFocus-0.9.6-Windows-x64.zip)**　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.6)
+**[下载 Windows x64 版（ZIP）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.7/WhaleFocus-0.9.7-Windows-x64.zip)**　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.7)
 
 请先从系统托盘退出旧版，将 ZIP 完整解压到新文件夹，双击 `WhaleFocus.exe`。无需安装 Unity。在线聊天和项目助手的模型调用需自备 API Key。
+
+![WhaleFocus 0.9.7 八位角色近景](docs/images/cast-0.9.7.png)
+
+## 0.9.7 更新
+
+- **鲸鱼娘**　保留深蓝发根，在肩前卷发和发尾加入浅蓝渐变。重新整理发箍褶边、脸颊、下巴与白领的交界，耳鳍从根部起伏。
+- **另外七位角色**　按各自的头型和发饰调整刘海、鬓发和背发。白银龙保留双角旁的短发，Claude 和 GLM 的长发分层垂下，Kimi 的侧发绕开发带，千问保留单侧辫子，Gemini 和 Grok 分别调整双色卷发和双马尾。衣饰增加立体滚边、扣环、腰链和宝石。
+- **神态与动作**　转头时，发根跟随头部，发梢稍后收住。收到消息时，角色会抬眼、轻挑眉，专注打字时减少视线游移。
 
 ![WhaleFocus 0.9.6 实机画面，深海鲸游挂画、桌面音响和窗边的唱片柜](docs/images/room-0.9.6.jpg)
 

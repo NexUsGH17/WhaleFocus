@@ -51,14 +51,14 @@ namespace WhaleFocus
         // Cross sections through the hanging locks in the unposed scan (mm).
         // The two pale cuts need geometry more than pigment: both dresses are
         // white. GLM and Kimi are off centre. Qwen has a braid on one side only.
-        readonly struct Section
+        internal readonly struct Section
         {
             public readonly float y,x,z,rx,rz;
             public Section(float y,float x,float z,float rx=24,float rz=22){
                 this.y=y;this.x=x;this.z=z;this.rx=rx;this.rz=rz;
             }
         }
-        static Section[] Path(string id,bool braid)=>id switch{
+        internal static Section[] Path(string id,bool braid)=>id switch{
             "deepseek"=>new Section[]{new(1210,79,57,30,41),new(1150,74,72,32,27),
                 new(1120,66,89,29,29),new(1092,78,105,29,24),new(1060,71,114,30,18)},
             "openai"=>new Section[]{new(1210,70,31,23,27),new(1150,61,49,21,22),
@@ -270,7 +270,7 @@ namespace WhaleFocus
             PoseLocks();
         }
 
-        static BoneWeight Blend(int a,float wa,int b,float wb,int c,float wc,int d,float wd)
+        internal static BoneWeight Blend(int a,float wa,int b,float wb,int c,float wc,int d,float wd)
         {
             var skin=new BoneWeight();
             Add(a,wa);Add(b,wb);Add(c,wc);Add(d,wd);
@@ -299,9 +299,10 @@ namespace WhaleFocus
         internal void AddWisps(List<Vector3> verts,List<Vector3> normals,List<Vector2> uv,
             List<BoneWeight> weights,List<float> folds,List<Vector4> fields,ref int[] triangles)
         {
-            if(!chest)return;
+            // The whale uses its own tapered mesh ends. Free wisps cross its jaw on turns.
+            if(!chest||id=="deepseek")return;
             (int baseColor,int ends)=id switch{
-                "deepseek"=>(0x376eb5,0x79c9df),"openai"=>(0xd1cdea,0xebe7ff),
+                "openai"=>(0xd1cdea,0xebe7ff),
                 "claude"=>(0xca5826,0xf08a3d),"xai"=>(0xecc299,0xffe7be),
                 "gemini"=>(0x7252d4,0xd96edb),"glm"=>(0x161929,0x283449),
                 "qwen"=>(0x668be1,0x97bcfd),_=>(0xd3d9ef,0xeaf7ff)
@@ -338,7 +339,7 @@ namespace WhaleFocus
                         if(id=="claude"||id=="glm")z-=3*(1-spread);
                         if(id=="xai")x-=13*hook;
                         if(id=="glm")z+=spread*6;
-                        if(id=="openai" || id=="deepseek")z+=hook*10;
+                        if(id=="openai")z+=hook*10;
                         return new Vector3(centre+sign*x,center.y-hook*(outer?8:4),z)*.001f;
                     }
                     for(int u=0;u<=steps;u++){

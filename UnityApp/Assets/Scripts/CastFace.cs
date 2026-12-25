@@ -50,6 +50,39 @@ namespace WhaleFocus
             Fade(Abs(v.x-(lx+rx)*.5f),66,103)*Fade(Abs(v.z-depth),13,43)
             *Fade(Min(ly,ry)-v.y,20,65)*Fade(v.y-my,23,52);
 
+        // Upper brow and lower lid move in opposite phases. Use each eye's
+        // own height and depth. Neither channel can reach the lips or eyelash tips.
+        internal void Reaction(Sample v,out float brow,out float cheek)
+        {
+            bool left=v.x<(lx+rx)*.5f;
+            float dx=(v.x-(left?lx:rx))/half;
+            float dy=v.y-(left?ly:ry);
+            float zone=Fade(Abs(v.z-depth),10,22)*Fade(Abs(dx),.62f,1.15f);
+            float arch=dy+1.87f*tall-.23f*tall*dx*dx;
+            brow=zone*Fade(Abs(arch),5,18)*(1-Fade(-dy,tall,tall+8))*(left?.00225f:.00182f);
+            cheek=zone*Fade(Abs(dy-tall),4,16)*(1-Fade(dy,1,10))*.00190f;
+        }
+
+        internal float JawRegion(Sample v)
+        {
+            float across=Fade(Abs(v.x-mx),51,87);
+            float front=Fade(Abs(v.z-depth+6),22,53);
+            return across*front*(1-Fade(v.y-my,-21,4))*Fade(v.y-my,42,58);
+        }
+
+        // An upper lid sitting slightly over the iris, with a smaller change
+        // at the outer canthus. Apply the same warp to both targets of a blink.
+        internal float RestLid(Sample v,float offset,float strength)
+        {
+            bool left=v.x<(lx+rx)*.5f;
+            float dx=v.x-(left?lx:rx);
+            float dy=v.y-(left?ly:ry)-1120*offset;
+            float mask=Fade(Abs(dx),half*.52f,half*1.24f)*Fade(Abs(v.z-depth),12,25);
+            float lid=(1-Fade(-dy,1,tall*.78f))*Fade(-dy,tall+2,tall+22);
+            float under=(1-Fade(dy,1,tall))*Fade(dy,tall,tall+20);
+            return strength*mask*(under*.27f-lid)*.001f;
+        }
+
         // The original cheek has triangles spanning nearly the entire eye.
         // Apply the correction to the refined mesh, before generating lids,
         // gaze or highlights. Avoid moving the bridge of the nose and bangs.
@@ -140,19 +173,6 @@ namespace WhaleFocus
                 if(Abs(z-v.z)<15)move(i,(150-u)/1120,(1620-w)/1120,z/1000);
             }
         }
-        // Blend the whale's angular jaw toward a rounded profile. Work in
-        // bind space so split UV seams receive identical displacements.
-        public float JawLift(Sample v)
-        {
-            if(!whale||v.y<=304||v.y>=338||v.z<=72||v.z>=117)return 0;
-            float x=v.x-150;
-            if(Abs(x)>=52)return 0;
-            float z=v.z-99;
-            float arc=329-.67f*((float)Sqrt(x*x+225)-15)-.021f*z*z;
-            float mask=Fade(Abs(x),20,52)*Fade(Abs(z),10,18)
-                *(1-Fade(v.y,304,316))*Fade(v.y,331,338);
-            return mask*.82f*Max(-5,Min(5,v.y-arc))/1120;
-        }
         // Split only long edges around eyelids, lips and jaw. Adjacent triangles share the same midpoint.
         public int[] Refine(int[] triangles,Func<int,Sample> point,Func<int,int,int> add)
         {
@@ -163,7 +183,9 @@ namespace WhaleFocus
                     bool left=x<(lx+rx)*.5f;
                     bool lip=openMouth?Abs(x-mx)<39&&Abs(y-my)<27:
                         Abs(x-mx)<23&&Abs(y-my)<21;
-                    bool jaw=whale&&Abs(x-150)<55&&y>298&&y<342&&
+                    bool throat=whale&&Abs(x-150)<48&&y>295&&y<341&&
+                        (a.z+b.z)*.5f>2&&(a.z+b.z)*.5f<=68;
+                    bool jaw=throat||whale&&Abs(x-150)<55&&y>298&&y<342&&
                         (a.z+b.z)*.5f>68&&(a.z+b.z)*.5f<121;
                     if(!jaw&&Abs((a.z+b.z)*.5f-depth)>32)return -1;
                     if(!lip&&!jaw&&(pass>=3||Abs(x-(left?lx:rx))>half+14||Abs(y-(left?ly:ry))>tall+27))return -1;

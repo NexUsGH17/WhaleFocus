@@ -24,8 +24,8 @@ namespace WhaleFocus
             internal void Step(float turn,float nod,float air,float trail,float speed,float dt)
             {
                 root.Follow(Limit(.72f*turn+.50f*air),15*speed,.90f,dt);
-                mid.Follow(Limit(root.angle+.18f*turn+.32f*air),10*speed,.74f,dt);
-                tip.Follow(Limit(mid.angle+.21f*trail),7.6f*speed,.63f,dt);
+                mid.Follow(Limit(root.angle+.16f*turn+.32f*air),9.4f*speed,.77f,dt);
+                tip.Follow(Limit(mid.angle+.21f*trail),6.8f*speed,.69f,dt);
                 depth.Follow(Limit(nod+.35f*trail+.18f*Abs(mid.angle)),9*speed,.82f,dt);
             }
         }
@@ -103,11 +103,11 @@ namespace WhaleFocus
                 // prevent both sides from bouncing or fanning out in unison.
                 left.Step(turn+.30f*brush,nod*.63f+.34f*turn,wind+.098f*a,.40f*b,speed,h);
                 right.Step(turn,nod*.63f-.34f*turn,wind+.112f*b,.45f*a,speed*.94f,h);
-                bangs.Follow(Limit(flick+.39f*wind+.30f*brush),19,.77f,h);
+                bangs.Follow(Limit(flick+.45f*wind+.30f*brush),19,.77f,h);
                 frontLeft.Follow(Limit(.69f*bangs.angle+.56f*wind+.19f*a+.44f*brush),10.5f*speed,.72f,h);
                 frontRight.Follow(Limit(.71f*bangs.angle+.58f*wind+.18f*b),9.4f*speed,.74f,h);
-                tipLeft.Follow(Limit(frontLeft.angle+.14f*b),8.4f*speed,.72f,h);
-                tipRight.Follow(Limit(frontRight.angle+.14f*a),8f*speed,.74f,h);
+                tipLeft.Follow(Limit(frontLeft.angle+.14f*b),7.35f*speed,.68f,h);
+                tipRight.Follow(Limit(frontRight.angle+.14f*a),7.1f*speed,.71f,h);
                 frontLift.Follow(Limit(-.67f*nod+.16f*b+.09f*tilt),10.3f,.75f,h);
             }
         }
