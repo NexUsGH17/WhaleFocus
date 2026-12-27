@@ -81,6 +81,113 @@ namespace WhaleFocus
 
         // In the blue-haired portrait the jaw recedes under the cheeks.
         // Fit a rounded chin and a tangent rise towards the lip and throat.
+        // Measurements in millimetres, relative to each portrait's mouth
+        // and chin. The lower contour is independent of the expression rig.
+        internal readonly struct Mandible
+        {
+            readonly float centre,baseY,radius,slope,chinZ,retreat,curve;
+            public Mandible(string id)
+            {
+                (centre,baseY,radius,slope,chinZ,retreat,curve)=id switch{
+                    "openai"=>(1f,1167.5f,22f,.715f,70.5f,.0135f,.022f),
+                    "claude"=>(2f,1208.5f,24f,.744f,81.5f,.0112f,.022f),
+                    "glm"=>(6f,1178.2f,19f,.782f,70f,.0102f,.024f),
+                    "kimi"=>(-6f,1181.4f,24f,.735f,73f,.013f,.026f),
+                    "qwen"=>(1f,1188.7f,22f,.762f,85f,.0108f,.019f),
+                    "gemini"=>(-6f,1158.3f,25f,.675f,79f,.0103f,.018f),
+                    "xai"=>(3f,1114.7f,21f,.738f,58f,.0092f,.0175f),
+                    _=>default
+                };
+            }
+            static float Ease(float f,float lo,float hi)=>FocusMotion.Ease(f,lo,hi);
+            float Height(float x)=>baseY+slope*(Mathf.Sqrt(x*x+radius*radius)-radius)+.00134f*x*x;
+            float Surface(float x,float z)
+            {
+                float d=z-chinZ+retreat*x*x;
+                // The underside rolls gently into the neck. Approach the
+                // front steeply enough to retain the original lip projection.
+                float u=d/(1+.00023f*x*x);
+                return Height(x)+(d<0?.0087f*d*d:curve*u*u*(1+.093f*u));
+            }
+
+            internal bool Contains(float x,float y,float z)
+            {
+                x-=centre;
+                return radius>0 && Mathf.Abs(x)<73 && y>baseY-18 && y<baseY+74 &&
+                    z>chinZ-56 && z<chinZ+37 && y<Height(x)+34;
+            }
+
+            internal float[] Fit(List<Vector3> v,List<Vector3> ns,List<BoneWeight> skin,int skull)
+            {
+                var coverage=new float[v.Count];
+                if(skull<0 || radius==0)return coverage;
+                for(int i=0;i<v.Count;i++){
+                    var p=v[i]*1000;
+                    if(!Contains(p.x,p.y,p.z))continue;
+                    float x=p.x-centre,z=p.z;
+                    float side=Mathf.Abs(x);
+                    float above=p.y-Height(x);
+                    float along=z-chinZ+retreat*x*x;
+                    var w=skin[i];
+                    float head=w.boneIndex0==skull?w.weight0:w.boneIndex1==skull?w.weight1:
+                               w.boneIndex2==skull?w.weight2:w.boneIndex3==skull?w.weight3:0;
+                    float reach=Ease(z,chinZ-51,chinZ-29)*(1-Ease(side,53,71))*
+                        Ease(above,-15,-5)*(1-Ease(above,23,33))*(1-Ease(along,28,41));
+                    float hold=reach*Ease(head,.16f,.48f);
+                    if(hold<=0)continue;
+
+                    // Keep all forward skin with the skull. Fade back into
+                    // the existing throat weights underneath, never the collar.
+                    float pin=hold*Ease(along,-36,-16);
+                    if(pin>0){
+                        if(pin>.9999f)skin[i]=new BoneWeight{boneIndex0=skull,weight0=1};
+                        else{
+                            // A previously secondary head influence can become
+                            // dominant. Keep Unity's descending weight order.
+                            var sorted=new BoneWeight();
+                            int slot=0;
+                            void Push(int joint,float value){
+                                if(slot==0){sorted.boneIndex0=joint;sorted.weight0=value;}
+                                if(slot==1){sorted.boneIndex1=joint;sorted.weight1=value;}
+                                if(slot==2){sorted.boneIndex2=joint;sorted.weight2=value;}
+                                if(slot==3){sorted.boneIndex3=joint;sorted.weight3=value;}
+                                slot++;
+                            }
+                            float fixedHead=head*(1-pin)+pin;
+                            void Keep(int joint,float value){
+                                if(value<=0 || joint==skull)return;
+                                float moved=value*(1-pin);
+                                if(fixedHead>=moved){Push(skull,fixedHead);fixedHead=0;}
+                                Push(joint,moved);
+                            }
+                            Keep(w.boneIndex0,w.weight0);Keep(w.boneIndex1,w.weight1);
+                            Keep(w.boneIndex2,w.weight2);Keep(w.boneIndex3,w.weight3);
+                            if(fixedHead>0)Push(skull,fixedHead);
+                            skin[i]=sorted;
+                        }
+                    }
+                    float seal=hold*Ease(along,-31,-13)*(1-Ease(along,22,35));
+                    coverage[i]=seal*(1-Ease(above,12,26));
+                    float weight=hold*Ease(along,-32,-13)*(1-Ease(above,6,18))*(1-Ease(along,15,28));
+                    if(weight==0)continue;
+                    Vector3 start=new Vector3(x,p.y,z),q=start,normal=ns[i];
+                    // Nearest-point iterations avoid a vertical step where the
+                    // contour becomes steep at either cheek.
+                    for(int step=0;step<3;step++){
+                        float u=q.x,h=q.z;
+                        float dx=Surface(u+.5f,h)-Surface(u-.5f,h);
+                        float dz=Surface(u,h+.5f)-Surface(u,h-.5f);
+                        var gradient=new Vector3(dx,-1,dz);
+                        normal=gradient.normalized;
+                        q+=gradient*((q.y-Surface(u,h))/gradient.sqrMagnitude);
+                    }
+                    v[i]+=Vector3.ClampMagnitude(q-start,10.5f)*(.001f*weight);
+                    ns[i]=Vector3.Lerp(ns[i],normal,weight*.82f).normalized;
+                }
+                return coverage;
+            }
+        }
+
         // Coordinates below are millimetres in this model's bind pose.
         static float ChinLine(float x){
             float xx=x*x;

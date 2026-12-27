@@ -12,7 +12,7 @@ namespace WhaleFocus
     /// </summary>
     public class SettingsPanel : MonoBehaviour
     {
-        public const string ReleaseVersion = "0.9.7";
+        public const string ReleaseVersion = "0.9.7.1";
 
         [System.NonSerialized] public PomodoroStore store;
         [System.NonSerialized] public KeyStore keyStore;
@@ -108,8 +108,15 @@ namespace WhaleFocus
             goalField = NumberRow(panel, font, "每日目标", top0 + pitch * 3, "个番茄  1–32");
 
             RowLabel(panel, font, "陪伴角色", top0 + pitch * 4);
-            providerDropdown = MakeDropdown(panel, font, top0 + pitch * 4, 180, 254);
-            foreach (var p in ProviderRegistry.All) providerDropdown.options.Add(new Dropdown.OptionData(p.displayName));
+            providerDropdown = MakeDropdown(panel, font, top0 + pitch * 4, 180, 254, ProviderRegistry.All.Count);
+            foreach (var p in ProviderRegistry.All)
+            {
+                // The service list and the appearance grid have different sort orders.
+                int slot = System.Array.IndexOf(CastModel.Ids, p.id);
+                string service = p.id == "deepseek" ? "DeepSeek" : p.id == "glm" ? "GLM" : p.displayName;
+                string name = slot < 0 ? service : CastModel.Labels[slot];
+                providerDropdown.options.Add(new Dropdown.OptionData(name == service ? name : name + " · " + service));
+            }
             providerDropdown.SetValueWithoutNotify(0);
             providerDropdown.RefreshShownValue();
             providerDropdown.onValueChanged.AddListener(OnProviderChanged);
@@ -276,7 +283,7 @@ namespace WhaleFocus
             return f;
         }
 
-        internal static Dropdown MakeDropdown(RectTransform panel, Font font, float top, float left, float width)
+        internal static Dropdown MakeDropdown(RectTransform panel, Font font, float top, float left, float width, int visibleRows = 7)
         {
             PanelSprite();
             var res = new DefaultControls.Resources { standard = s_panel, background = s_panel, inputField = s_panel, checkmark = null };
@@ -313,7 +320,7 @@ namespace WhaleFocus
             var template = dd.template;
             var tImg = template.GetComponent<Image>();
             if (tImg != null) { tImg.sprite = s_panel; tImg.type = Image.Type.Sliced; tImg.color = UiTheme.PanelStrong; }
-            template.sizeDelta = new Vector2(template.sizeDelta.x, 7 * 32f + 8f);
+            template.sizeDelta = new Vector2(template.sizeDelta.x, visibleRows * 32f + 8f);
             var sb = template.GetComponentInChildren<Scrollbar>(true);
             if (sb != null) { template.GetComponent<ScrollRect>().verticalScrollbar = null; Object.DestroyImmediate(sb.gameObject); }
             var vp = template.Find("Viewport") as RectTransform;

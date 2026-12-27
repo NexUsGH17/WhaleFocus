@@ -9,7 +9,7 @@ namespace WhaleFocus
         // has an explicit comb direction, so the pigment follows even a curl
         // that doubles back. Control points are millimetres in the bind pose.
         const int HairLayer=7;
-        enum Row { Crown, Cheek, Curl, Mantle, Outside, Side }
+        enum Row { Crown, Cheek, Curl, Mantle, Outside, Side, Gather, Tie }
         readonly List<Vector2> flow=new();
         readonly List<Vector4> bend=new();
         readonly List<Vector3> layerNormals=new();
@@ -18,7 +18,7 @@ namespace WhaleFocus
 
         BoneWeight BindLayer(Row row,Vector3 p)
         {
-            if(row==Row.Crown || row==Row.Cheek)
+            if(row==Row.Crown || row==Row.Cheek || row==Row.Gather)
                 return new BoneWeight{boneIndex0=skull,weight0=1};
             if(row==Row.Curl){
                 if(cutGuide!=null)return HangingBind(p);
@@ -30,18 +30,163 @@ namespace WhaleFocus
             }
             float edge=Ramp(Mathf.Abs(p.x),50,144);
             float head=Ramp(p.y,Mathf.Lerp(994,1094,edge),Mathf.Lerp(1248,1212,edge));
+            if(twinBuns)head=Ramp(p.y,1034,1274);
             float low=Ramp(958-p.y,0,161)*.35f;
             return CastHair.Blend(skull,head,spine,(1-head)*(1-low),lower,(1-head)*low,0,0);
         }
 
+        // Sample along the curve, not only at its control points. A crest
+        // between two points used to punch an angular hole in a back lock.
+        // Use a soft envelope so a tip that doubles back can still tuck in.
+        float Clearance(Vector3 p,float width,float t)
+        {
+            float offset=Mathf.Max(width*.43f,2);
+            float a=Shell(p.x-offset,p.y,p.z,-1);
+            float b=Shell(p.x,p.y,p.z,-1);
+            float c=Shell(p.x+offset,p.y,p.z,-1);
+            float front=Mathf.Min(b,.5f*(a+c));
+            float need=p.z-front;
+            if(need==0 && a==p.z && b==p.z && c==p.z)return 0;
+            float fade=Ramp(t,.046f,.18f)*(1-Ramp(t,.79f,1f));
+            return Mathf.Clamp(need+2.6f,0,18)*fade;
+        }
+
+        // A narrow, independent edge curl with the same joints as the parent
+        // section. Build it from transported frames, not another projection on
+        // the original scan. The tip can peel off without sliding on a turn.
+        readonly struct Filament
+        {
+            public readonly Vector3 centre,axis,normal;
+            public readonly float width,depth;
+            public readonly BoneWeight binding;
+            public readonly Vector4 bend;
+            public Filament(Vector3 p,Vector3 a,Vector3 n,float w,float d,BoneWeight bone,Vector4 motion){
+                centre=p;axis=a;normal=n;width=w;depth=d;binding=bone;bend=motion;
+            }
+        }
+
+        void SplitLock(Filament[] spine,Row row,int rgb,float seed,float sign)
+        {
+            bool longLock=row==Row.Mantle||row==Row.Outside||row==Row.Curl;
+            bool rear=row==Row.Mantle;
+            float lobe=Mathf.Sin(seed*1.73f);
+            int count=spine.Length-1;
+            int begin=Mathf.RoundToInt(count*(.115f+.069f*lobe));
+            int end=count-Mathf.FloorToInt((longLock?.09f:.13f)*(1+lobe)*count);
+            int steps=6;
+            // Spacing, curl and tip colour belong to the particular haircut.
+            (float air,float arc,int glint)=haircut switch {
+                "openai"=>(9,4.6f,0xe0e6ff),   // silver, loose and light
+                "claude"=>(13,6.8f,0xff9253), // long copper waves
+                "glm"=>(7,2.8f,0x414663),   // straight, midnight blue underlayer
+                "kimi"=>(10,5.5f,0xf6edff),
+                "qwen"=>(8,3.7f,0x8ac4ff),   // keep the plait compact
+                "gemini"=>(15,6.5f,0xb1a3ff),
+                _=>(15,8.1f,0xffedc8)
+            };
+            float flip=(seed>0?1:-1)*sign;
+            if(!longLock){air*=.28f;arc*=.30f;}
+            if(row==Row.Curl){air*=.62f;arc*=.63f;}
+            int last=-1;
+            Vector3 tip=spine[end].centre-spine[end-1].centre;
+            tip.Normalize();
+            for(int k=begin;k<=end;k++){
+                var s=spine[k];
+                float t=(k-begin)/(float)(end-begin);
+                float progress=k/(float)count;
+                float release=Ramp(t,.53f,.99f);
+                float wave=Mathf.Sin(6.3f*t+seed);
+                float u=.40f+.21f*wave+.41f*release;
+                float z=Mathf.Sqrt(Mathf.Max(.014f,1-u*u));
+                float width=Mathf.Min(s.width*.172f,longLock?2.85f:1.61f);
+                float swell=Ramp(t,.01f,.22f)*(1-Ramp(t,.71f,1));
+                width=Mathf.Max(.015f,(width+release*.92f)*swell);
+                float horizontal=flip*(u*s.width+release*air*(.81f+.23f*wave));
+                float lift=z*s.depth+arc*release+(Ramp(t,.02f,.36f)-.70f)*width
+                    -1.9f*(1-Ramp(t,.04f,.26f));
+                Vector3 axis=s.axis;
+                Vector3 o=s.centre+axis*horizontal+s.normal*lift+tip*(release*air*(.43f+.36f*lobe));
+                float glimmer=(.19f+.28f*Ramp(t,.2f,.84f))*(.80f+.2f*wave);
+                var color=Vector4.Lerp(Surface(rgb,1,HairLayer),Surface(glint,1,HairLayer),glimmer);
+                if(longLock)color=Vector4.Lerp(color,Surface(cutGuide.end,1,HairLayer),.66f*Ramp(cutGuide.eye-o.y,90,430));
+                int start=points.Count;
+                for(int j=0;j<steps;j++){
+                    float theta=j*Mathf.PI*2/steps;
+                    float x=Mathf.Sin(theta),y=Mathf.Cos(theta);
+                    points.Add((o+width*(x*axis+.47f*y*s.normal))*.001f);
+                    skin.Add(s.binding);
+                    layerNormals.Add((s.normal*y+axis*(.47f*x)).normalized);
+                    var tint=color*(.922f+.125f*y+.046f*x);
+                    tint.w=HairLayer;
+                    finish.Add(tint);
+                    var floating=s.bend;
+                    floating.y=-2+(.79f*flip+.21f*seed*.2f)*Ramp(t,.14f,.89f);
+                    if(!longLock)floating.z*=1.24f;
+                    bend.Add(floating);
+                    flow.Add(new Vector2(x,progress));
+                }
+                if(last>=0)Band(last,steps,false);
+                last=start;
+            }
+        }
+
+        // A narrow curved leaf peels away from the parent section and
+        // catches up later. Its root is buried inside the main lock.
+        void Feather(Filament[] path,int rgb,float seed,bool fringe,bool second){
+            int n=path.Length-1;
+            float side=seed<0?-1:1;
+            if(second)side=-side;
+            int first=Mathf.Max(1,(int)(n*(second?.34f:.13f)));
+            int end=n-(int)(n*((fringe?.122f:.063f)+(second?.04f:.085f)*Mathf.Abs(seed)));
+            int previous=-1;
+            const int sides=7;
+            for(int k=first;k<=end;k++){
+                var f=path[k];
+                float t=(k-first)/(float)(end-first);
+                float grow=Ramp(t,0,.22f),free=Ramp(t,.30f,.97f);
+                float spread=fringe?(second?3.2f:5.6f):second?5:7.5f;
+                float drift=side*(.46f+Mathf.Abs(seed)*.54f);
+                float fan=spread*free*drift;
+                float hook=Mathf.Sin(t*3.5f+seed*1.9f);
+                float width=(second?1.12f:fringe?2.5f:2.1f)*grow*(1-Ramp(t,.48f,1));
+                width=Mathf.Max(.025f,width*(1+.15f*hook));
+                var along=(path[k].centre-path[k-1].centre).normalized;
+                float reach=second?.64f:.48f;
+                var p=f.centre+f.axis*(side*f.width*(reach+.18f*hook)+fan)
+                    +f.normal*(f.depth*(second?.79f:.96f)*grow+1.7f*free+.69f*grow*hook)
+                    +along*(free*(fringe?.9f:2.4f)*(1+seed));
+                var field=f.bend;
+                field.y=-2+drift*Ramp(t,.09f,.85f);
+                field.z*=second?1.27f:1.08f;
+                int start=points.Count;
+                for(int j=0;j<sides;j++){
+                    float a=2*Mathf.PI*j/sides,u=Mathf.Sin(a),v=Mathf.Cos(a);
+                    points.Add((p+width*(f.axis*u+.39f*f.normal*v))*.001f);
+                    skin.Add(f.binding);
+                    layerNormals.Add((f.normal*v+.39f*f.axis*u).normalized);
+                    finish.Add(Surface(rgb,.94f+.079f*v+.033f*u,HairLayer));
+                    flow.Add(new Vector2(u,(float)k/n));
+                    bend.Add(field);
+                }
+                if(previous>=0)Band(previous,sides,false);
+                previous=start;
+            }
+        }
+
         void Lock(Row row,int rgb,float scale,params Vector4[] path)
         {
-            if(cutGuide!=null)FitGuide(row,path);
+            // FitGuide mutates its input. The fine companion is derived from
+            // the main lock; start both fits in the original guide space.
+            bool bound=row==Row.Gather || row==Row.Tie;
+            if(cutGuide!=null && !bound){
+                if(row==Row.Mantle)path=(Vector4[])path.Clone();
+                if(row!=Row.Crown || twinBuns)FitGuide(row,path);
+            }
             bool back=row==Row.Mantle, free=row==Row.Outside;
             bool longHair=back||free||row==Row.Side;
             bool fine=scale<.36f;
-            int samples=DesktopQuality.Level==0?3:cutGuide!=null?(fine?5:6):(fine || longHair?4:5);
-            int sides=fine || DesktopQuality.Level==0?8:cutGuide!=null?12:longHair?10:12;
+            int samples=DesktopQuality.Level==0?3:bound?4:cutGuide!=null?(fine?5:6):(fine || longHair?4:5);
+            int sides=bound || fine || DesktopQuality.Level==0?8:cutGuide!=null?12:longHair?10:12;
             int length=(path.Length-1)*samples;
             float phase=(rgb%89)*.071f;
             float sign=path[0].x<0?-1:1;
@@ -49,6 +194,18 @@ namespace WhaleFocus
                       back?new Vector3(sign*.18f,0,-1):free?new Vector3(sign*.38f,0,1):
                       row==Row.Cheek?new Vector3(sign*.48f,0,1):Vector3.forward;
             Vector3 previous=Vector3.zero;
+            int serial=++lockSerial;
+            float offset=Mathf.Sin(serial*2.39996f+phase);
+            bool detailed=cutGuide!=null && DesktopQuality.Level>0;
+            bool escort=detailed && !fine && (back||row==Row.Curl||row==Row.Outside||
+                (!ponytails && row==Row.Cheek && serial%2==0));
+            bool leaf=!ponytails && DesktopQuality.Level>0 && !fine && (row==Row.Crown || row==Row.Cheek)
+                && System.Array.Exists(path,section=>section.w>=9);
+            var edge=escort||leaf?new Filament[length+1]:null;
+            bool follow=back && cutGuide!=null && !braided && !twinBuns;
+            var sections=new Vector4[length+1];
+            var tangents=new Vector3[length+1];
+            var lift=follow?new float[length+1]:null;
             for(int i=0;i<=length;i++){
                 int k=Mathf.Min(i/samples,path.Length-2);
                 float t=(i-k*samples)/(float)samples;
@@ -56,45 +213,140 @@ namespace WhaleFocus
                 var c=path[k+1];var d=path[Mathf.Min(path.Length-1,k+2)];
                 var f=2*a-5*b+4*c-d;var g=3*(b-c)+d-a;
                 Vector4 section=b+.5f*t*(c-a+t*(f+t*g));
+                sections[i]=section;
+                tangents[i]=(Vector3)(c-a+t*(2*f+t*3*g));
+                if(follow){
+                    lift[i]=Clearance(section,section.w,i/(float)length);
+                    if(dragon){
+                        // Three short, upturned tips cross the long locks on
+                        // the left of the nape. Keep the outer layer clear
+                        // over the whole turn, including the gaps between tips.
+                        float over=Ramp(section.y,807,907)*(1-Ramp(section.y,978,1095));
+                        float lane=1-Ramp(Mathf.Abs(section.x+48),44,88);
+                        float limit=-228+.26f*(section.y-940);
+                        float liftOver=Mathf.Clamp(section.z-limit,0,49);
+                        lift[i]=Mathf.Max(lift[i],over*lane*liftOver*Ramp(section.w,0,3));
+                    }
+                }
+            }
+            if(follow){
+                for(int i=1;i<length;i++){
+                    float shoulder=(lift[Mathf.Max(i-2,0)]+lift[Mathf.Min(i+2,length)])*.0625f;
+                    sections[i].z-=shoulder+.25f*(lift[i-1]+lift[i+1])+.375f*lift[i];
+                }
+            }
+            bool comb=back && cutGuide!=null && !ponytails;
+            if(comb){
+                CombRoots(sections,samples,fine);
+                ClearNape(sections);
+            }
+            bool braidPath=back && braided && cutGuide!=null;
+            if(braidPath){
+                // Project over the braid first. A tapered smoothing kernel
+                // removes the abrupt depth steps of its overlapping ridges.
+                float[] profile=new float[length+1];
+                for(int i=0;i<=length;i++){
+                    Vector3 p=sections[i];
+                    float clearance=19+8*(1-Ramp(Mathf.Abs(p.x),18,78));
+                    profile[i]=Ridge(p)+clearance*Ramp(p.y,820,947)*(1-Ramp(p.y,1032,1140));
+                }
+                for(int i=1;i<length;i++){
+                    float avg=0, weight=0;
+                    for(int j=Mathf.Max(0,i-4);j<=Mathf.Min(length,i+4);j++){
+                        float f=1-Mathf.Abs(j-i)/5f;
+                        avg+=profile[j]*f;weight+=f;
+                    }
+                    sections[i].z-=avg/weight;
+                }
+            }
+            for(int i=0;i<=length;i++){
+                Vector4 section=sections[i];
                 Vector3 p=section;
-                if(back && cutGuide!=null && braided)p.z-=.5f*Ridge(p)+.25f*(Ridge(p+Vector3.up*10)+Ridge(p-Vector3.up*10));
-                Vector3 tangent=((Vector3)(c-a+t*(2*f+t*3*g))).normalized;
+                Vector3 tangent=follow||braidPath?((Vector3)(sections[Mathf.Min(length,i+1)]-sections[Mathf.Max(0,i-1)])).normalized:tangents[i].normalized;
+                // Pulled-back hair follows the curvature of the skull or the
+                // ponytail instead of facing the front camera at every point.
+                if(row==Row.Gather)guide=new Vector3(p.x*1.14f,(p.y-1257)*.95f,p.z+10);
+                if(row==Row.Tie){
+                    float axisX=Mathf.Lerp(133,154,Ramp(1350-p.y,0,126));
+                    guide=new Vector3(p.x-sign*axisX,Mathf.Max(p.y-1312,0),p.z+87);
+                }
+                float emerge=comb?Ramp(i/(float)samples,.08f,twinBuns?1.95f:4.4f):1;
+                if(comb){
+                    float sideBend=(p.x-cutGuide.part)*.0071f;
+                    float crownBend=(p.y-cutGuide.eye)*.006f;
+                    guide=Vector3.Lerp(new Vector3(sideBend,crownBend,-1),new Vector3(sign*.18f,0,-1),Ramp(cutGuide.eye-p.y,-33,148));
+                }
                 var across=Vector3.Cross(guide,tangent).normalized;
                 if(i>0){
                     // Transport the section around the returning ends without
                     // rolling the lock over when the tangent points at the viewer.
                     var transport=Vector3.ProjectOnPlane(previous,tangent).normalized;
                     if(Vector3.Dot(transport,across)<0)across=-across;
-                    across=Vector3.Lerp(transport,across,.32f).normalized;
+                    across=Vector3.Lerp(transport,across,bound?.61f:.32f).normalized;
                 }
                 previous=across;
                 var normal=Vector3.Cross(tangent,across);
                 float width=Mathf.Max(.035f,section.w);
                 float depth=scale*width*(back?.74f:row==Row.Crown?.78f:.83f);
                 if(cutGuide!=null)depth*=back?.85f:.80f;
-                var binding=BindLayer(row,p);
+                if(comb)depth*=.16f+.84f*emerge;
+                bool tied=ponytails && (back||row==Row.Tie);
+                var binding=tied?TailSkin(p.y,skull,spine):BindLayer(row,p);
                 float progress=i/(float)length;
                 float trail=Mathf.Clamp01((1240-p.y)/540f);
                 float swing=longHair?Ramp(1240-p.y,5,124)*Ramp(-p.z,20,113):0;
-                if(cutGuide!=null && back)Support(p*.001f,ref binding,ref swing,ref trail);
-                // Leave space over the fold where the braid peels away.
-                if(back && braided){
-                    float clearance=19+8*(1-Ramp(Mathf.Abs(p.x),18,78));
-                    p.z-=clearance*Ramp(p.y,820,947)*(1-Ramp(p.y,1032,1140));
+                // The back hair spans the gap between two separately
+                // skinned pigtails. Sampling either side can abruptly switch
+                // bones. Use the continuous neck-to-spine curve in BindLayer.
+                if(cutGuide!=null && back && !twinBuns && !tied){
+                    var anchor=p;
+                    if(braidPath)anchor.z+=(19+8*(1-Ramp(Mathf.Abs(p.x),18,78)))*Ramp(p.y,820,947)*(1-Ramp(p.y,1032,1140));
+                    Support(anchor*.001f,ref binding,ref swing,ref trail);
                 }
                 if(free)swing=Mathf.Max(swing,Ramp(1205-p.y,10,239)*.82f);
-                float line=cutGuide?.eye??1246;
-                float fringe=row==Row.Crown?Ramp(line+84-p.y,0,88)*.74f:
-                             row==Row.Cheek?Ramp(line+34-p.y,0,74)*.29f:0;
+                float fringe=0;
+                // Ease in an asymmetrical, flattened cross section. Preserve
+                // Gemini's established fringe length and its diaphanous ends.
+                bool shaped=(detailed || cutGuide==null) && (longHair||row==Row.Curl||row==Row.Cheek||(!twinBuns && row==Row.Crown));
+                // Distribute the tip responses along each individual spline.
+                // Negative y is exclusive to cut strands. The source scan uses
+                // [0,1] for its front locks. Keep the root fixed in both paths.
+                float freedom=Ramp(progress,.14f,.98f);
+                bool fringeLock=row==Row.Crown || row==Row.Cheek;
+                float weight=braided && row==Row.Curl && sign<0?.32f:1;
+                if(fringeLock)fringe=freedom*(row==Row.Cheek?1.06f:.76f);
+                if(row==Row.Curl)fringe=weight*freedom*(fine?1.24f:.59f);
+                if(row==Row.Tie)swing=.81f*Ramp(1260-p.y,0,178);
+                if(longHair)swing=Mathf.Max(swing,Ramp(progress,.14f,.85f)*(free?.91f:.55f));
+                float slip=(.67f*offset+.33f*Mathf.Sin(2.12f*serial))*freedom*weight;
+                var motionField=new Vector4(swing,-2+slip,fringe,trail);
+                float ribbon=shaped?Ramp(progress,.04f,.30f)*(1-Ramp(progress,.77f,1)):0;
+                float roll=ribbon*(.22f*Mathf.Sin(6*progress+phase)+.18f*offset);
+                var axis=across*Mathf.Cos(roll)+normal*Mathf.Sin(roll);
+                var outward=normal*Mathf.Cos(roll)-across*Mathf.Sin(roll);
+                width*=1+ribbon*(.082f*offset+.059f*Mathf.Sin(9*progress+phase));
+                depth*=1-.24f*ribbon;
+                if(fringeLock && !fine){
+                    // Thin the trailing edge only. Keep the measured endpoint
+                    // (and the coverage over the underlying face) unchanged.
+                    width*=1-.15f*Ramp(progress,.41f,.88f);
+                    depth*=1-.19f*Ramp(progress,.29f,.92f);
+                }
+                if(edge!=null)edge[i]=new Filament(p,axis,outward,width,depth,binding,motionField);
                 int start=points.Count;
                 for(int j=0;j<sides;j++){
                     float theta=2*Mathf.PI*j/sides;
                     float u=Mathf.Sin(theta),v=Mathf.Cos(theta);
-                    var vertex=p+across*(width*u)+normal*(depth*v);
+                    float fold=ribbon*.102f*Mathf.Sin(7.1f*u+2.3f*progress+phase);
+                    var vertex=p+axis*(width*u)+outward*(depth*v*(1+fold));
+                    if(ponytails)vertex=SeatBlondRoot(vertex);
                     points.Add(vertex*.001f);skin.Add(binding);
-                    layerNormals.Add((normal*v+across*(scale*u)).normalized);
+                    float slope=ribbon*.19f*Mathf.Cos(7.1f*u+2.3f*progress+phase);
+                    var strandNormal=(outward*v+axis*(scale*u-slope*v*v)).normalized;
+                    if(comb && emerge<1)strandNormal=Vector3.Lerp(guide.normalized,strandNormal,.09f+.91f*emerge).normalized;
+                    layerNormals.Add(strandNormal);
                     float stripe=.5f+.5f*Mathf.Sin(phase+progress*5.1f+u*4);
-                    float diff=.82f+.115f*v+.093f*stripe;
+                    float diff=twinBuns?.93f+.07f*v+.045f*stripe:.82f+.115f*v+.093f*stripe;
                     diff*=cutGuide!=null?1.01f-.07f*Ramp(progress,.06f,.38f):.83f+.17f*Ramp(progress,.04f,.29f);
                     diff*=1-.065f*Ramp(Mathf.Abs(u),.60f,.97f);
                     var tone=Surface(rgb,diff,HairLayer);
@@ -102,16 +354,24 @@ namespace WhaleFocus
                         float tint=Ramp(cutGuide.eye-p.y,115,416);
                         if(twinBuns){
                             tint=Ramp(cutGuide.eye-p.y,34,266);
-                            if(back)tone=Vector4.Lerp(tone,Surface(0xb0a1f8,diff,HairLayer),
-                                (.44f+.24f*stripe)*(1-Ramp(cutGuide.eye-p.y,54,238)));
+                            if(back){
+                                tint=Ramp(cutGuide.eye-p.y,54+phase*6,355);
+                                tone=Vector4.Lerp(tone,Surface(0x8070d9,diff,HairLayer),
+                                    .50f*(1-Ramp(cutGuide.eye-p.y,51,239)));
+                            }
                         }
                         tone=Vector4.Lerp(tone,Surface(cutGuide.end,diff,HairLayer),tint*.83f);
                     }
                     finish.Add(tone);
-                    bend.Add(new Vector4(swing,0,fringe,trail));
+                    bend.Add(motionField);
                     flow.Add(new Vector2(u,progress));
                 }
                 if(i>0)Band(start-sides,sides,false);
+            }
+            if(escort)SplitLock(edge,row,rgb,offset*4.2f,sign);
+            if(leaf){
+                Feather(edge,rgb,offset,row==Row.Crown,false);
+                if(serial%2==0 && DesktopQuality.Level==2)Feather(edge,rgb,offset,row==Row.Crown,true);
             }
         }
 

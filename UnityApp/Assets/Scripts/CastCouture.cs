@@ -4,7 +4,7 @@ namespace WhaleFocus
 {
     internal sealed partial class CastTrim
     {
-        const int Satin=5,Fringe=6;
+        const int Satin=5,Fringe=6,BlackSilk=8; // 7 is HairLayer. See CastPortrait.Setting.
 
         // Continuous elliptical rings allow the back of the fold to be seen
         // from the desk view. Duplicate the seam only at the two end caps.
@@ -90,35 +90,12 @@ namespace WhaleFocus
         void Tailor(string id)
         {
             switch(id){
-            case "openai":
-                // The small diamonds on the front widen over the lower seam.
-                foreach(int s in new[]{-1,1}){
-                    var lace=new Vector2[11];
-                    for(int i=0;i<lace.Length;i++)lace[i]=new(1+(i%2==0?0:s*(12+i*.56f)),1085-i*11.5f);
-                    Piping(0xb2bad7,1.06f,lace);
-                    Piping(Silver,1.34f,new(1,970),new(1+s*12,957),new(1,936),new(1+s*9,921),new(1,905));
-                }
-                Set(1,956,8,Silver,0xb7b4ef,Cut.Square);
-                Set(1,920,6.5f,Silver,0xa5b9e6,Cut.Square);
-                break;
             case "claude":
-                // Copper veins in the flower, with a pair of rolled gold hems.
-                for(int i=0;i<12;i++){
-                    float a=i*Mathf.PI/6;
-                    Vector2 Petal(float r,float offset)=>new(1+Mathf.Cos(a+offset)*r,1146+Mathf.Sin(a+offset)*r);
-                    Piping(0xf59b4f,1.24f,Petal(8,0),Petal(17,.09f),Petal(i%2==0?29:25,.04f));
-                }
-                foreach(int s in new[]{-1,1}){
-                    Piping(0xcf8958,1.18f,new(1+s*15,1118),new(1+s*29,1070),new(1+s*43,1035),
-                        new(1+s*25,1032),new(1+s*12,1026),new(1,1016));
-                    Set(2+43*s,878,6,Brass,0xffcd88,Cut.Round,Metal);
-                }
+                foreach(int s in new[]{-1,1})Set(2+43*s,878,6,Brass,0xffcd88,Cut.Round,Metal);
                 break;
             case "glm":
                 Set(5,1147,4.5f,Silver,0x7789c5);
                 foreach(int s in new[]{-1,1}){
-                    Piping(Silver,1.12f,new(6+s*17,1101),new(6+s*39,1073),new(6+s*61,1036),
-                        new(6+s*42,1030),new(6+s*21,1022),new(6+s*13,1061));
                     foreach(int y in new[]{907,863}){
                         Set(6+s*37,y,6.7f,Silver,0,Cut.Round,Metal);
                         Piping(Silver,1.74f,new(6+s*40,y),new(6+s*52,y));
@@ -126,8 +103,6 @@ namespace WhaleFocus
                 }
                 break;
             case "kimi":
-                Piping(Silver,1.25f,new(-11,1110),new(-11,1094));
-                Set(-11,1093,5.7f,Silver,0x56cbdc,Cut.Square);
                 foreach(int y in new[]{957,919,880}){
                     if(y!=957){
                         Set(30,y,7.7f,Silver,White);
@@ -148,22 +123,17 @@ namespace WhaleFocus
                         Piping(Brass,1.58f,new(1,y),new(1+s*6,y+2),new(1+s*11,y));
                     }
                 }
-                foreach(int s in new[]{-1,1})
-                    Piping(Brass,1.25f,new(1.6f,1128),new(1+s*10,1109),new(1+s*21,1093),new(1+s*33,1087));
                 break;
             case "gemini":
                 Set(-3,1122,6,Brass,0xffbdba,Cut.Star);
-                Set(-1,949,17.4f,Brass,0xf9b3ca,Cut.Star);
-                Set(-1,905,27,Brass,0xb486f8,Cut.Star);
-                break;
-            case "xai":
-                foreach(int s in new[]{-1,1}){
-                    Piping(0xcda67f,1.3f,new(s*10,1078),new(s*26,1084),new(s*46,1086));
-                    Piping(0xcda67f,1.15f,new(s*11,1049),new(s*19,1020),new(s*29,994));
-                    Piping(Brass,1.23f,new(0,926),new(s*10,933),new(s*20,932),new(s*14,926),new(0,926));
+                Piping(Brass,.95f,new(-3,1119),new(-1.7f,1098));
+                Piping(Brass,1.04f,new(-1.4f,1062),new(-1.2f,1049));
+                Set(-1,903,26.5f,Brass,0x79cbff,Cut.Star);
+                Set(0,761,22,Brass,0x9fa6ff,Cut.Star,lift:.001f);
+                foreach(int side in new[]{-1,1}){
+                    Set(side*80,787,17.5f,Brass,0xba80fa,Cut.Star,lift:.007f);
+                    Piping(Brass,1.15f,new(side*79,778),new(side*77,756));
                 }
-                Set(0,926,5.9f,Brass,0xb43c56,Cut.Square);
-                Set(0,897,9.4f,Brass,0xffaa7d,Cut.Square);
                 break;
             }
         }
@@ -178,23 +148,23 @@ namespace WhaleFocus
             // Each portrait has a different brow height and parting. Retain
             // the gaps above the eyes, hat silhouettes and asymmetric cowlicks.
             switch(id){
+            // The five recut fringes are built in Parting. Their old
+            // static curls break through the moving tips in three-quarter view.
             case "openai":
-                Curl(root,0xede4e3,new(-8,1340,80,5),new(-4,1312,94,14),
-                    new(-5,1284,101,15),new(-4,1262,97,10),new(-12,1240,90,.12f));
-                Curl(root,0xfcefe8,new(17,1338,83,7),new(21,1301,96,12),
-                    new(15,1273,99,10),new(2,1248,96,.16f));
+            case "qwen":
+            case "xai":
                 return;
             case "kimi":
-                Curl(root,0xe1d7e2,new(9,1366,85,7),new(2,1330,99,16),
-                    new(-4,1303,101,16),new(-9,1280,95,12),new(-18,1261,86,.12f));
-                Curl(root,0xf0e6e8,new(23,1367,82,4),new(18,1321,98,13),
-                    new(14,1292,98,12),new(5,1274,95,8),new(-7,1259,88,.12f));
+                Sweep(root,0xe6e1ed,new(-86,1276,53,1),new(-81,1241,61,9),
+                    new(-68,1222,69,7.2f),new(-58,1215,71,4.8f),new(-43,1211,76,.09f));
                 return;
             case "claude":
-                Curl(root,0xe77440,new(16,1406,95,3),new(10,1370,112,13),
-                    new(10,1333,119,14),new(9,1307,118,10),new(-4,1283,106,.12f));
-                Curl(root,0xde6336,new(-8,1384,102,4),new(-10,1350,115,10),
-                    new(-8,1318,115,9),new(1,1293,113,.12f));
+                // The lower side locks turn in front of the silhouette.
+                // Trace their actual tips, where the scan picked up cheek colour.
+                Sweep(root,0xe26b38,new(-79,1294,62,1),new(-74,1265,77,10),
+                    new(-60,1251,87,8),new(-48,1241,89,5.6f),new(-38,1237,91,3.3f),new(-28,1235,95,.08f));
+                Sweep(root,0xcb552d,new(80,1282,61,1),new(79,1251,68,12),
+                    new(66,1233,80,10),new(54,1228,84,6.6f),new(43,1226,85,3.6f),new(36,1226,86,.08f));
                 return;
             case "glm":
                 Curl(root,0x171521,new(8,1353,100,6),new(5,1316,106,14),
@@ -202,21 +172,8 @@ namespace WhaleFocus
                 Curl(root,0x16141e,new(22,1351,100,6),new(21,1312,103,13),
                     new(16,1289,102,11),new(4,1263,94,.12f));
                 return;
-            case "xai":
-                Curl(root,0xeed4c0,new(12,1315,85,4),new(18,1270,100,14),
-                    new(15,1237,103,16),new(10,1215,100,11),new(-4,1198,96,.14f));
-                Curl(root,0xe1c4af,new(-10,1305,89,5),new(-5,1260,102,11),
-                    new(-4,1227,103,12),new(-9,1200,92,.15f));
-                return;
             case "gemini":
-                Curl(root,0x7966cb,new(-12,1345,121,4),new(-15,1316,134,15),
-                    new(-14,1285,132,13),new(-10,1258,122,10),new(2,1241,114,.12f));
-                Curl(root,0x806acf,new(19,1320,132,6),new(17,1296,134,13),
-                    new(10,1273,129,12),new(7,1256,124,9),new(-2,1242,113,.14f));
-                return;
-            case "qwen":
-                Curl(root,0x7593e6,new(-1,1367,115,7),new(7,1338,132,14),
-                    new(13,1306,132,15),new(11,1283,128,10),new(1,1266,118,.12f));
+                CatPin(root);
                 return;
             case "deepseek":
                 break;

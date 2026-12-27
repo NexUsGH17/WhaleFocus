@@ -16,16 +16,37 @@ namespace WhaleFocus
         bool petQueued;
         bool sampled,pair=true,firstBeat=true;
 
-        internal WhaleFins(int skull,ref Transform[] bones,ref Matrix4x4[] bind)
+        readonly string actorId;
+        readonly Vector3[] ends=new Vector3[2];
+        internal static bool Available(string id)=>id=="deepseek" || id=="glm" || id=="gemini" || id=="openai" || id=="xai";
+        // Socket, flexible outer third and hit target in the unposed scan.
+        // Deliberately leave the horns, bows, stars and twin buns on the skull.
+        Vector3 Ear(int side,int segment){
+            bool baseJoint=segment==0,endJoint=segment==1;
+            Vector3 p=actorId switch{
+                "glm"=>baseJoint?new(109,1387,0):endJoint?new(178,1401,-19):new(221,1413,-27),
+                "gemini"=>baseJoint?new(89,1357,21):endJoint?new(125,1405,26):new(142,1437,35),
+                "openai"=>baseJoint?new(92,1246,5):endJoint?new(133,1253,-3):new(156,1259,-14),
+                "xai"=>baseJoint?new(94,1207,4):endJoint?new(115,1217,0):new(129,1222,-5),
+                _=>baseJoint?new(107,1244,32):endJoint?new(177,1227,25):new(208,1217,17)
+            };
+            p.x*=side;
+            if(actorId=="glm")p.x+=6;
+            if(actorId=="gemini"){p.x-=4.5f;if(side<0){p.y+=4;p.z+=12;}}
+            return p*.001f;
+        }
+
+        internal WhaleFins(string id,int skull,ref Transform[] bones,ref Matrix4x4[] bind)
         {
-            head=skull;
+            actorId=id;head=skull;
             first=bones.Length;
             System.Array.Resize(ref bones,first+4);
             System.Array.Resize(ref bind,first+4);
             for(int i=0;i<4;i++){
                 int side=i<2?-1:1;
                 bool end=(i&1)!=0;
-                var pivot=end?new Vector3(side*.177f,1.227f,.025f):new Vector3(side*.107f,1.244f,.032f);
+                var pivot=Ear(side,end?1:0);
+                if(end)ends[i/2]=Ear(side,2)-pivot;
                 int child=first+i,parent=end?child-1:skull;
                 var joint=new GameObject((side<0?"Left":"Right")+(end?" fin tip":" fin root")).transform;
                 joint.SetParent(bones[parent],false);
@@ -35,6 +56,37 @@ namespace WhaleFocus
             }
         }
 
+        internal BoneWeight Binding(Vector3 mm,out float move){
+            int sign=mm.x<0?-1:1;
+            float x=Mathf.Abs(mm.x),y=mm.y,z=mm.z,tip;
+            float S(float v,float a,float b)=>FocusMotion.Ease(v,a,b);
+            switch(actorId){
+                case "glm":
+                    x=Mathf.Abs(mm.x-6);
+                    move=S(x,108,149)*S(y,1338,1374)*(1-S(z,17,44))*
+                        S(z,-67,-46)*(1-S(y,1432,1454));
+                    tip=S(x,165,214);break;
+                case "gemini":
+                    x=Mathf.Abs(mm.x+4.5f);
+                    if(sign<0){y-=4;z-=12;}
+                    move=S(y,1354,1398)*S(x,68,108)*S(z,-38,-10)*(1-S(z,47,63));
+                    tip=S(y,1398,1437);break;
+                case "openai":
+                    move=S(x,98,128)*S(y,1224,1244)*(1-S(y,1266,1286))*S(z,-42,-19)*(1-S(z,17,29));
+                    tip=S(x,130,155);break;
+                case "xai":
+                    move=S(x,101,123)*S(y,1197,1216)*(1-S(y,1225,1238))*S(z,-21,-7)*(1-S(z,19,32))*(1-S(x,132,147));
+                    tip=S(x,116,132);break;
+                default:
+                    float outer=S(x,128,150);
+                    float depth=Mathf.Lerp(S(z,17,23),1,outer)*(1-S(z,43,50));
+                    move=x>226||y<1199||z<=6?0:S(x,106,129)*(1-S(y,1232,1281))*depth;
+                    tip=S(x,170,208);break;
+            }
+            int root=first+(sign<0?0:2);
+            return CastHair.Blend(head,1-move,root,move*(1-tip),root+1,move*tip,0,0);
+        }
+
         internal void Skin(List<Vector3> vertices,List<BoneWeight> weights)
         {
             // The socket is under the side hair. Weight the full inner fin,
@@ -42,15 +94,9 @@ namespace WhaleFocus
             // of it in depth. Use position to keep UV duplicates together.
             for(int i=0;i<vertices.Count;i++){
                 var p=vertices[i]*1000;
-                float x=Mathf.Abs(p.x);
-                if(x<=106 || x>226 || p.y<1199 || p.y>=1281 || p.z<=6 || p.z>=50)continue;
-                float outer=FocusMotion.Ease(x,128,150);
-                float depth=Mathf.Lerp(FocusMotion.Ease(p.z,17,23),1,outer)*(1-FocusMotion.Ease(p.z,43,50));
-                float move=FocusMotion.Ease(x,106,129)*(1-FocusMotion.Ease(p.y,1232,1281))*depth;
-                if(move<=0)continue;
-                float tip=FocusMotion.Ease(x,170,208);
-                int root=first+(p.x<0?0:2);
-                weights[i]=CastHair.Blend(head,1-move,root,move*(1-tip),root+1,move*tip,0,0);
+                if(p.y<1190 || Mathf.Abs(p.x)<64 || Mathf.Abs(p.z)>70)continue;
+                var binding=Binding(p,out float move);
+                if(move>0)weights[i]=binding;
             }
         }
 
@@ -63,7 +109,7 @@ namespace WhaleFocus
             for(int i=0;i<4;i+=2){
                 int side=i==0?-1:1;
                 var a=camera.WorldToScreenPoint(hinges[i].position);
-                var b=camera.WorldToScreenPoint(hinges[i+1].TransformPoint(new Vector3(.031f*side,-.010f,-.008f)));
+                var b=camera.WorldToScreenPoint(hinges[i+1].TransformPoint(ends[i/2]));
                 if(a.z<=0 || b.z<=0)continue;
                 Vector2 line=b-a,offset=pointer-(Vector2)a;
                 float u=Mathf.Clamp01(Vector2.Dot(offset,line)/Mathf.Max(.01f,line.sqrMagnitude));
@@ -157,7 +203,10 @@ namespace WhaleFocus
                 float lag=-side*rollLag+nodLag;
                 float root=Mathf.Clamp(15.5f*a+.42f*lag,-5,16.5f);
                 float tip=Mathf.Clamp(5.4f*trail+.15f*lag,-3,3);
-                hinges[i].localRotation=Quaternion.Euler(0,side*root*.11f,side*root);
+                float lift=actorId switch{"gemini"=>.68f,"glm"=>.82f,"openai"=>.34f,"xai"=>.27f,_=>1};
+                float cant=actorId=="gemini"?.77f:actorId=="glm"?.24f:.11f;
+                root*=lift; tip*=lift;
+                hinges[i].localRotation=Quaternion.Euler(-root*(actorId=="gemini"?.49f:0),side*root*cant,side*root);
                 hinges[i+1].localRotation=Quaternion.AngleAxis(side*tip,Vector3.forward);
             }
         }

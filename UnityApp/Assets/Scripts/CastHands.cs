@@ -98,6 +98,8 @@ namespace WhaleFocus
                     }
                 }
                 mesh=new HandSurface().Build(sign,frame,links);
+                if(id!="gemini")
+                    CastTrim.FitSleevedWrist(mesh,frame.InverseTransformDirection(rig.TransformDirection(armAxis)));
                 var renderer=frame.gameObject.AddComponent<SkinnedMeshRenderer>();
                 renderer.sharedMesh=mesh;renderer.sharedMaterial=material;
                 renderer.bones=links;renderer.rootBone=frame;
@@ -105,11 +107,13 @@ namespace WhaleFocus
                 renderer.updateWhenOffscreen=true;renderer.quality=SkinQuality.Bone2;
             }
             internal void Fit(string id,Vector3[] pos,BoneWeight[] weights,bool[] outside){
+                // These two scans are cut out by SleeveFit at both arm joints.
+                if(id=="deepseek" || id=="openai")return;
                 // The authored cuffs end at different depths relative to the joint.
                 // Narrow the last strip inside the new wrist instead of leaving a cut edge.
                 var align=Quaternion.FromToRotation(forward,armAxis);
                 float cuffEnd=id switch{
-                    "deepseek"=>.036f,"openai"=>-.034f,"claude"=>-.002f,"glm"=>.009f,
+                    "claude"=>-.002f,"glm"=>.009f,
                     "kimi"=>0,"qwen"=>-.021f,"gemini"=>left?.058f:.012f,"xai"=>left?.031f:.025f,_=>0
                 };
                 for(int i=0;i<pos.Length;i++){
@@ -117,22 +121,11 @@ namespace WhaleFocus
                     int dominant=weights[i].boneIndex0;
                     if(dominant!=wrist && dominant!=fore)continue;
                     float d=Vector3.Dot(pos[i]-origin,forward);
-                    if(id=="deepseek"){
-                        // The frill is offset toward the thumb in the bind mesh. Centre its
-                        // rings on the forearm so the lace doesn't rotate across the palm.
-                        var line=radial*Mathf.Lerp(.007f,.032f,Mathf.InverseLerp(-.162f,0,d))-dorsal*.014f;
-                        var off=pos[i]-origin-forward*d-line;
-                        float follow=FocusMotion.Ease(d,-.18f,-.077f);
-                        var sleeve=origin+armAxis*(d-.012f)+align*off;
-                        pos[i]=Vector3.Lerp(pos[i],sleeve,follow);
-                        if(d>-.06f)weights[i]=new BoneWeight{boneIndex0=fore,weight0=1};
-                        if(off.sqrMagnitude<.043f*.043f)end=.006f;
-                    }
                     if(id=="kimi"||id=="xai"||id=="glm"||id=="claude"||id=="gemini"){
                         // Turn the cut edge under the cuff in a ring. Bind cloth
                         // to the forearm so the hand can rotate independently.
                         if(d<-.082f)continue;
-                        float blend=FocusMotion.Ease(d,-.082f,-.029f);
+                        float blend=FocusMotion.Ease(d,-.082f,Mathf.Min(-.029f,end-.015f));
                         var centre=id switch{
                             "kimi"=>dorsal*.012f,
                             "xai"=>-radial*.015f-dorsal*.009f,
@@ -152,7 +145,7 @@ namespace WhaleFocus
                     if(d<end-.013f)continue;
                     outside[i]=d>end;
                     float shrink=FocusMotion.Ease(d,end-.013f,end);
-                    pos[i]=Vector3.Lerp(pos[i],origin+(id=="deepseek"?armAxis*.002f:forward*end),shrink);
+                    pos[i]=Vector3.Lerp(pos[i],origin+forward*end,shrink);
                 }
             }
 
@@ -183,6 +176,17 @@ namespace WhaleFocus
                         knuckle+=(left?6:4)+i*.6f;
                         pip+=left?5:3;
                         fan=(i-1.5f)*1.2f;
+                    }
+                    if(m.Actor=="claude"){
+                        // Relax the upper fingers so they lie over the lower
+                        // hand. The existing gesture and desk blends take over.
+                        knuckle+=(left?-1.5f:-2.5f)+i*.64f;
+                        pip+=(left?-4.6f:-3.6f)+i*.70f;
+                        fan=(i-1.5f)*(left?1.66f:1.44f);
+                    }else if(m.Actor=="kimi" || m.Actor=="qwen"){
+                        knuckle+=1.5f+i*.64f;
+                        pip+=2.4f+i*.70f;
+                        fan=(i-1.5f)*.82f;
                     }
                     knuckle=Mix(knuckle,4+2*i,open);
                     pip=Mix(pip,9+2*i,open);
@@ -231,6 +235,11 @@ namespace WhaleFocus
                 // Opposition starts at the thumb base. Use a different plane from the fingers.
                 float toward=Mix(-17,4,work)+mouse*12+hold*26+cheek*12+prop*22+rest.fidget*(2+3*Mathf.Sin(time*5));
                 float spread=Mix(-10,1,work)-mouse*11+brush*3+hold*6+prop*11;
+                if(m.Actor=="claude"){
+                    float lap=(1-work)*(1-Mathf.Max(hold,brush));
+                    toward+=lap*(left?11:8);
+                    spread+=lap*6;
+                }
                 float stretch=FocusMotion.Ease(extension,.12f,.91f);
                 toward=Mix(toward,20,stretch);
                 spread=Mix(spread,-1,stretch);

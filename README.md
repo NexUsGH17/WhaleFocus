@@ -1,12 +1,19 @@
-# WhaleFocus 0.9.7
+# WhaleFocus 0.9.7.1
 
 WhaleFocus 是一款 Windows 桌面 3D 番茄钟。八个角色可以陪你专注、听歌，也能在休息时聊两句。计时、待办和本地陪伴离线可用。接入大模型后，你还可以让角色帮忙读代码、查找文件，任务进度会显示在她面前的屏幕上。
 
-**[下载 Windows x64 版（ZIP）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.7/WhaleFocus-0.9.7-Windows-x64.zip)**　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.7)
+**[下载 Windows x64 版（ZIP）](https://github.com/NexUsGH17/WhaleFocus/releases/download/v0.9.7.1/WhaleFocus-0.9.7.1-Windows-x64.zip)**　[版本说明与校验文件](https://github.com/NexUsGH17/WhaleFocus/releases/tag/v0.9.7.1)
 
 请先从系统托盘退出旧版，将 ZIP 完整解压到新文件夹，双击 `WhaleFocus.exe`。无需安装 Unity。在线聊天和项目助手的模型调用需自备 API Key。
 
-![WhaleFocus 0.9.7 八位角色近景](docs/images/cast-0.9.7.png)
+![WhaleFocus 0.9.7.1 八位角色实机近景](docs/images/cast-0.9.7.1.png)
+
+## 0.9.7.1 更新
+
+- **角色选择**　外观列表和设置里都能看到角色昵称。鲸鱼娘、白银龙的名字保留，另外六位分别是圣教大小姐、狐狐、月月、国风大小姐、猫猫和嚣张真祖。单独切换外观不会更换聊天服务或密钥。
+- **眼神与发型**　调整八位角色的眼睑、睫毛和眨眼过渡。白银龙收起嘴角，猫猫保留圆眼和粉金异色瞳。整理刘海与脸颊的交界，重做嚣张真祖的双马尾分缝、王冠和蝴蝶结。
+- **服装与饰品**　将多处领结、金属滚边和吊坠改成立体部件。白银龙换上镂空腰饰，狐狐调整袖章和发梢渐变，月月与国风大小姐更新发饰和袖口细节。
+- **坐姿与动作**　调整圣教大小姐转头时的领口和双手交叠姿势，改善月月、国风大小姐的腕部朝向，修整鲸鱼娘的肘部褶皱和白银龙的护腕。
 
 ## 0.9.7 更新
 

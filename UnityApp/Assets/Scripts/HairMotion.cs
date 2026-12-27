@@ -33,6 +33,9 @@ namespace WhaleFocus
         internal Lock left,right;
         internal Joint bangs,frontLeft,frontRight,frontLift;
         internal Joint tipLeft,tipRight;
+        // Separate the short, free wisps from the heavy body of the hair.
+        // Keep the phase on the motion clock so pausing also freezes the air.
+        internal Joint flicker,follow,trailing,breath;
         readonly float speed,phase;
         readonly string id;
         float lastYaw,lastPitch,lastRoll,lastBody,clock;
@@ -75,6 +78,7 @@ namespace WhaleFocus
         {
             left=right=default;
             tipLeft=tipRight=default;
+            flicker=follow=trailing=breath=default;
             bangs=frontLeft=frontRight=frontLift=default;
             started=false;clock=0;
         }
@@ -89,7 +93,7 @@ namespace WhaleFocus
             float tilt=started?Limit(Delta(roll-lastRoll)/(dt*46)):0;
             lastYaw=yaw;lastPitch=pitch;lastRoll=roll;lastBody=body;
             started=true;
-            float turn=Limit((.64f*bodySpeed+.66f*headSpeed)/105f-.28f*tilt);
+            float turn=Limit((.54f*bodySpeed+.79f*headSpeed)/96f-.28f*tilt);
             float flick=Limit(-headSpeed/85f+.37f*tilt);
             int steps=Max(1,(int)Ceiling(Min(dt,.10f)*120));
             float h=Min(dt,.10f)/steps;
@@ -103,11 +107,17 @@ namespace WhaleFocus
                 // prevent both sides from bouncing or fanning out in unison.
                 left.Step(turn+.30f*brush,nod*.63f+.34f*turn,wind+.098f*a,.40f*b,speed,h);
                 right.Step(turn,nod*.63f-.34f*turn,wind+.112f*b,.45f*a,speed*.94f,h);
-                bangs.Follow(Limit(flick+.45f*wind+.30f*brush),19,.77f,h);
-                frontLeft.Follow(Limit(.69f*bangs.angle+.56f*wind+.19f*a+.44f*brush),10.5f*speed,.72f,h);
-                frontRight.Follow(Limit(.71f*bangs.angle+.58f*wind+.18f*b),9.4f*speed,.74f,h);
-                tipLeft.Follow(Limit(frontLeft.angle+.14f*b),7.35f*speed,.68f,h);
-                tipRight.Follow(Limit(frontRight.angle+.14f*a),7.1f*speed,.71f,h);
+                float air=(.33f*(float)Sin(2.49f*t+.36f)+.21f*(float)Sin(3.8f*t+phase)
+                    +.16f*(float)Sin(1.04f*t))*(1-.32f*work);
+                flicker.Follow(Limit(flick+.49f*air+.33f*brush),17*speed,.58f,h);
+                follow.Follow(Limit(.67f*flicker.angle+.34f*air+.19f*tilt),10.4f*speed,.62f,h);
+                trailing.Follow(Limit(follow.angle-.29f*turn+.27f*b),6.5f*speed,.56f,h);
+                breath.Follow(Limit(air-.62f*nod+.21f*a),8.8f*speed,.65f,h);
+                bangs.Follow(Limit(flick+.76f*wind+.25f*air+.30f*brush),17,.69f,h);
+                frontLeft.Follow(Limit(.73f*bangs.angle+.64f*wind+.24f*a+.44f*brush),10.5f*speed,.72f,h);
+                frontRight.Follow(Limit(.73f*bangs.angle+.68f*wind+.22f*b),9.4f*speed,.74f,h);
+                tipLeft.Follow(Limit(frontLeft.angle+.17f*b),7.35f*speed,.62f,h);
+                tipRight.Follow(Limit(frontRight.angle+.18f*a),7.1f*speed,.65f,h);
                 frontLift.Follow(Limit(-.67f*nod+.16f*b+.09f*tilt),10.3f,.75f,h);
             }
         }

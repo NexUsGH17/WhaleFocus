@@ -15,7 +15,30 @@ namespace WhaleFocus
         float lastTime;
         static readonly int Left=Shader.PropertyToID("_LockLeft");
         static readonly int Right=Shader.PropertyToID("_LockRight");
+        static readonly int Loose=Shader.PropertyToID("_LooseHair");
         static readonly int Bangs=Shader.PropertyToID("_Bangs");
+
+        // Same colour scale for scanned hair, animated wisps and shaped locks.
+        // The fourth components are the two heights of the colour transition,
+        // in metres in the unposed mesh. The dye stays put on a head turn.
+        internal static void BindColour(Material mat,string actor)
+        {
+            (int root,int ends,float start,float finish,int style)=actor switch{
+                "openai"=>(0xf1f2ff,0xd5dcfa,1.28f,.87f,1),
+                "kimi"=>(0xeee9fb,0xc4c7f2,1.26f,.78f,2),
+                "claude"=>(0xe47236,0xe88844,1.27f,.72f,3),
+                "glm"=>(0x141728,0x273054,1.20f,.71f,4),
+                "qwen"=>(0x6485df,0x668be8,1.26f,.80f,5),
+                "gemini"=>(0x7974d7,0xd281e7,1.20f,.85f,6),
+                "xai"=>(0xf5dabe,0xffe6c2,1.22f,.86f,7),
+                "deepseek"=>(0x223d83,0x326fb0,1.23f,.84f,8),
+                _=>(0,0,1f,0f,0)
+            };
+            Vector4 Dye(int c,float h)=>new Vector4((c>>16)/255f,((c>>8)&255)/255f,(c&255)/255f,h);
+            mat.SetVector("_HairRoot",Dye(root,start));
+            mat.SetVector("_HairEnds",Dye(ends,finish));
+            mat.SetFloat("_HairStyle",style);
+        }
 
         internal CastHair(string id,Transform head)
         {
@@ -299,12 +322,12 @@ namespace WhaleFocus
         internal void AddWisps(List<Vector3> verts,List<Vector3> normals,List<Vector2> uv,
             List<BoneWeight> weights,List<float> folds,List<Vector4> fields,ref int[] triangles)
         {
-            // The whale uses its own tapered mesh ends. Free wisps cross its jaw on turns.
-            if(!chest||id=="deepseek")return;
+            // Both have tailored tapered ends. Generic wisps cross their jaw on turns.
+            if(!chest||id=="deepseek"||id=="gemini")return;
             (int baseColor,int ends)=id switch{
                 "openai"=>(0xd1cdea,0xebe7ff),
                 "claude"=>(0xca5826,0xf08a3d),"xai"=>(0xecc299,0xffe7be),
-                "gemini"=>(0x7252d4,0xd96edb),"glm"=>(0x161929,0x283449),
+                "glm"=>(0x161929,0x283449),
                 "qwen"=>(0x668be1,0x97bcfd),_=>(0xd3d9ef,0xeaf7ff)
             };
             Vector3 RGB(int rgb)=>new Vector3(rgb>>16,(rgb>>8)&255,rgb&255)/255;
@@ -398,7 +421,7 @@ namespace WhaleFocus
                     motion.Reset();sampled=false;PoseLocks();
                     if(material){
                         material.SetVector(Left,Vector4.zero);material.SetVector(Right,Vector4.zero);
-                        material.SetFloat(Bangs,0);
+                        material.SetFloat(Bangs,0);material.SetVector(Loose,Vector4.zero);
                     }
                 }
                 return;
@@ -416,6 +439,8 @@ namespace WhaleFocus
             material.SetVector(Left,Direction(motion.left));
             material.SetVector(Right,Direction(motion.right));
             material.SetFloat(Bangs,motion.bangs.angle);
+            material.SetVector(Loose,new Vector4(motion.flicker.angle,motion.follow.angle,
+                motion.trailing.angle,motion.breath.angle));
         }
     }
 }

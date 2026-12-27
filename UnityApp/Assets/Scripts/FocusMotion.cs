@@ -135,13 +135,18 @@ namespace WhaleFocus
             // The apron rises above the thighs. Lay the left hand loosely over the
             // right with enough clearance to lift it first for a gesture.
             if(id=="deepseek")return left ? (.079f,.233f,.262f,3f,18f) : (.123f,.209f,.231f,2.39f,20f);
+            // Keep the wide wrist cuffs outside the two hip knots on the
+            // seated dragon. The keyboard solver still owns the typing pose.
+            if(id=="openai")return left ? (.174f,.157f,.196f,.82f,5f) : (.17f,.159f,.199f,.77f,5f);
+            // The left hand lifts first on approach to the keyboard.
+            if(id=="claude")return left ? (.057f,.192f,.191f,2f,14f) : (.065f,.154f,.192f,2f,16f);
             if(id=="kimi")return left ? (.137f,.176f,.202f,.925f,6f) : (.139f,.168f,.196f,.89f,9f);
             float height=id switch {
-                "gemini"=>left?.138f:.091f,"openai"=>left?.157f:.159f,
+                "gemini"=>left?.138f:.091f,
                 "xai"=>left?.149f:.152f,"qwen"=>left?.169f:.171f,
                 "glm"=>left?.166f:.165f,_=>.161f
             };
-            float angle=id switch{"openai"=>5f,"qwen"=>5f,"xai"=>6f,_=>9f};
+            float angle=id switch{"qwen"=>5f,"xai"=>6f,_=>9f};
             return (left?.143f:.14f,height,left?.176f:.18f,left?.73f:.68f,angle);
         }
 
@@ -175,7 +180,21 @@ namespace WhaleFocus
             // The standing red collar wraps up behind Grok's pointed ears.
             if(id=="xai")outside=Ease(y,chin+.011f,chin+.091f);
             float head=System.Math.Max(jaw*(1-side),skull*(1-side)+outside*side);
-            float neckShare=(id=="claude"?.28f:.65f)*throat*(1-side);
+            float neckShare=.65f*throat*(1-side);
+            if(id=="claude"){
+                // The standing frill and the throat overlap vertically. The
+                // inner surface bends gradually up to the jaw, the outer lip
+                // stays with the brooch. Units here are bind-space metres.
+                float radius2=x*x+(z-.009f)*(z-.009f)*.78f;
+                float inside=1-Ease(radius2,.031f*.031f,.044f*.044f);
+                float band=(1-side)*(1-Ease(y,1.220f,1.239f));
+                float top=Ease(y,1.205f,1.236f);
+                float underJaw=Ease(z,.026f,.076f)*Ease(y,1.205f,1.212f);
+                float followHead=System.Math.Max(jaw,System.Math.Max(underJaw,top*inside));
+                head+=band*(followHead-head);
+                float bend=Ease(y,1.192f,1.229f)*inside;
+                neckShare=(.024f*throat+.87f*bend)*(1-side);
+            }
 
             // Let the pendant and sidelocks travel with the temple, then
             // ease out along the length instead of kinking at the collar.

@@ -80,7 +80,9 @@ class CheckDesk
                         chin++;
                     }
                     if(x<.038f&&y>1.195f&&y<1.205f&&z>.02f&&z<.06f){
-                        if(hold<.99f||neck<=0||neck>.30f)throw new Exception("collar rim");
+                        float radius2=x*x+(z-.009f)*(z-.009f)*.78f;
+                        if(hold<.99f || neck<=0 || neck>.30f)throw new Exception("throat transition");
+                        if(radius2>.044f*.044f && neck>.025f)throw new Exception("collar rim");
                         frill++;
                     }
                 }
@@ -114,6 +116,12 @@ class CheckDesk
                 if(MathF.Abs(tip.hold-strand.hold)>.12f)throw new Exception(id+" kink at temple lock");
             }
             if(claude){
+                var middle=FocusMotion.Collar(id,0,1.216f,.043f);
+                var outer=FocusMotion.Collar(id,.032f,1.204f,.058f);
+                var upper=FocusMotion.Collar(id,0,1.232f,.040f);
+                if(middle.neck<.4f || middle.hold<=upper.hold || upper.hold>.12f ||
+                   outer.hold<.99f || outer.neck>.025f)
+                    throw new Exception("neck must bend independently of the outer frill");
                 if(brooch<100||chin<3||frill<5)throw new Exception("missing collar landmarks");
                 Console.WriteLine($"Claude PASS flower/tie={brooch} frill={frill} chin={chin}");
             }
@@ -212,6 +220,14 @@ class CheckDesk
                     ? actual.Y>=.73f && actual.Y<=.78f && actual.Z>=.21f && actual.Z<=.27f &&
                       MathF.Abs(actual.X)>(key?.07f:.11f) && MathF.Abs(actual.X)<(key?.095f:.14f) &&
                       FocusMotion.Lap(id,true).depth-FocusMotion.Lap(id,false).depth>=.025f
+                    : id=="claude"
+                    // Folded hands: both cuffs stop short of the midline, fingers
+                    // cross it, and the left wrist sits above the right wrist.
+                    ? V.Distance(actual,goalLap)<.002f && (key?-actual.X:actual.X) is >.045f and <.080f &&
+                      (actual.Y-bones["Hips"].Y) is >.14f and <.21f && actual.Z is >.17f and <.215f &&
+                      (inset-lap.side) is >.035f and <.085f &&
+                      (FocusMotion.Lap(id,true).height-FocusMotion.Lap(id,false).height) is >.030f and <.050f &&
+                      MathF.Abs(FocusMotion.Lap(id,true).depth-FocusMotion.Lap(id,false).depth)<.012f
                     : actual.Y<=.712f && actual.Y>=.61f && actual.Z>=.1f && lap.side-inset>=.03f && MathF.Abs(actual.X)>.1f;
                 if(!onLap)
                     throw new Exception($"{id} {prefix} lap {actual}");

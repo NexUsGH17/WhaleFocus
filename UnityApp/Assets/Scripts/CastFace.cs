@@ -7,12 +7,13 @@ namespace WhaleFocus
     // Face coordinates are measured in a common orthographic projection of the bind pose.
     internal sealed class CastFace
     {
-        readonly bool openMouth, whale, celestial;
+        readonly bool openMouth, whale, celestial, dragon;
         readonly float lx,ly,rx,ry,mx,my,half,tall,depth;
         public CastFace(string id)
         {
             whale=id=="deepseek";
             celestial=id=="kimi";
+            dragon=id=="openai";
             openMouth=whale||id=="xai";
             float[] p;
             switch(id){
@@ -29,7 +30,7 @@ namespace WhaleFocus
             // Signed bend of the line between the corners in the same
             // projection. Zero width means the scan has a real open vowel.
             (width,bend)=id switch{
-                "openai"=>(10.8f,1.05f),"claude"=>(11.5f,-.15f),
+                "openai"=>(6.9f,-.52f),"claude"=>(11.5f,-.15f),
                 "glm"=>(15.8f,3.05f),"kimi"=>(11.8f,.32f),
                 "qwen"=>(14.6f,3.16f),"gemini"=>(16.1f,3.5f),_=>(0f,0f)
             };
@@ -80,7 +81,10 @@ namespace WhaleFocus
             float mask=Fade(Abs(dx),half*.52f,half*1.24f)*Fade(Abs(v.z-depth),12,25);
             float lid=(1-Fade(-dy,1,tall*.78f))*Fade(-dy,tall+2,tall+22);
             float under=(1-Fade(dy,1,tall))*Fade(dy,tall,tall+20);
-            return strength*mask*(under*.27f-lid)*.001f;
+            float drop=strength*mask*(under*.27f-lid)*.001f;
+            // The dragon's lash angle now lives in her lid profile.
+            // Applying the old mesh counter-rotation too creates a second bend.
+            return drop;
         }
 
         // The original cheek has triangles spanning nearly the entire eye.
@@ -92,6 +96,18 @@ namespace WhaleFocus
             float region=Fade(Abs(v.x-(left?lx:rx)),24,43)*Fade(Abs(v.y-ly),22,50)
                 *Fade(Abs(v.z-depth),17,28);
             return (left?.00230f:-.00230f)*region;
+        }
+
+        // The painted irises are measured in atlas projection. Move both lids
+        // and the iris as a unit after building the rest-space UV projection.
+        // Do not move the bridge of the nose, bangs or the outer temple.
+        internal float BalanceEyes(Sample v)
+        {
+            if(ly==ry)return 0;
+            bool left=v.x<(lx+rx)*.5f;
+            float dx=Abs(v.x-(left?lx:rx)),dy=Abs(v.y-(left?ly:ry));
+            float mask=Fade(dx,half*.78f,half+11)*Fade(dy,tall+3,tall+25)*Fade(Abs(v.z-depth),12,23);
+            return (left?ly-ry:ry-ly)*mask/2240f;
         }
 
         public void Evaluate(Sample v,out float blink,out float smile,out float glance)
@@ -124,7 +140,9 @@ namespace WhaleFocus
             }
             glance=skin*Fade(Abs(x),.44f,.94f)*Fade(Abs(y),7,tall+1)*.00225f;
             float lip=Abs(v.x-mx);
-            smile=Fade(Abs(v.z-depth-9),15,32)*Fade(lip,15,32)*Fade(Abs(v.y-my),5,19)
+            // The dragon reacts with her gaze and brows, without lifting
+            // the corners when the companion greets or finishes speaking.
+            smile=dragon?0:Fade(Abs(v.z-depth-9),15,32)*Fade(lip,15,32)*Fade(Abs(v.y-my),5,19)
                 *(.0003f+.0025f*(1-Fade(lip,3,15)));
         }
         // Move the lower lip and jaw together. The portrait material draws
@@ -174,7 +192,8 @@ namespace WhaleFocus
             }
         }
         // Split only long edges around eyelids, lips and jaw. Adjacent triangles share the same midpoint.
-        public int[] Refine(int[] triangles,Func<int,Sample> point,Func<int,int,int> add)
+        public int[] Refine(int[] triangles,Func<int,Sample> point,Func<int,int,int> add,
+            Func<float,float,float,bool> jawZone=null)
         {
             for(int pass=0;pass<4;pass++){
                 int Mid(int i,int j){
@@ -187,6 +206,8 @@ namespace WhaleFocus
                         (a.z+b.z)*.5f>2&&(a.z+b.z)*.5f<=68;
                     bool jaw=throat||whale&&Abs(x-150)<55&&y>298&&y<342&&
                         (a.z+b.z)*.5f>68&&(a.z+b.z)*.5f<121;
+                    if(!whale && jawZone!=null && y>my-43 && y<my+65)
+                        jaw=jawZone((150-x)/1.12f,(1620-y)/1.12f,(a.z+b.z)*.5f);
                     if(!jaw&&Abs((a.z+b.z)*.5f-depth)>32)return -1;
                     if(!lip&&!jaw&&(pass>=3||Abs(x-(left?lx:rx))>half+14||Abs(y-(left?ly:ry))>tall+27))return -1;
                     float dx=a.x-b.x,dy=a.y-b.y;

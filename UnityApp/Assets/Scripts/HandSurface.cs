@@ -149,6 +149,9 @@ namespace WhaleFocus
             }
             for(int i=0;i<n;i++){
                 int k=count[i];
+                // pad[9] lies in the thumb opening and has no incident
+                // faces. Keep its finite rest point through both subdivisions.
+                if(k==0)continue;
                 points[i]=points[i]*(1-3f/k)+sum[i]*(1f/(k*k));
             }
         }

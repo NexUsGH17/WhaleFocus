@@ -936,13 +936,35 @@ namespace WhaleFocus
                 var settle=FocusMotion.Settle(side=="Left",motion.Shift,motion.Breath,app.ArmBlend,
                     side=="Left"?motion.Gesture.hand:0);
                 var goal=pelvis.position+FocusMotion.SeatedScale*(outward*lap.side+Vector3.up*lap.height+forward*(lap.depth+settle.slide));
-                var pole=motion.Actor=="deepseek"
-                    ?arm.position+outward*.162f-forward*.025f-Vector3.up*.223f
-                    :arm.position+outward*.060f-forward*.115f-Vector3.up*.24f;
+                // Open the elbows before aiming the palms. A shoulder-width
+                // measurement is too narrow for the dragon's folded sleeves.
+                bool whale=motion.Actor=="deepseek";
+                float spread=motion.Actor switch{
+                    "openai"=>.175f, "claude"=>side=="Left"?.135f:.128f, "kimi"=>.106f, "qwen"=>.094f,
+                    "glm"=>.095f, _=>.060f
+                };
+                var pole=whale
+                    ?arm.position+outward*.207f-forward*.076f-Vector3.up*.184f
+                    :arm.position+outward*spread-forward*.095f-Vector3.up*.24f;
                 ReachArm(side,goal,pole,outward,false);
-                OrientHand(side,fore,hand,forward-outward*(lap.inward+settle.turn),lap.pitch,82f,settle.roll+(motion.Actor=="deepseek"?(side=="Left"?44f:-44f):0));
+                var foreAxis=(hand.position-fore.position).normalized;
+                // Preserve the relaxed pitch over the thigh. Limit sideways
+                // deviation separately, so the palm continues the forearm.
+                var bearing=Vector3.ProjectOnPlane(foreAxis,Vector3.up).normalized;
+                var aim=(forward-outward*(lap.inward+settle.turn)).normalized;
+                // Claude rests her left hand over her right. The palm facing
+                // follows the diagonal of each forearm through the fitted cuff.
+                bool folded=motion.Actor=="claude",left=side=="Left";
+                bool lace=motion.Actor=="kimi" || motion.Actor=="qwen";
+                float yaw=folded?(left?4:2):whale?11f:lace?3.5f:7f;
+                var line=Vector3.RotateTowards(bearing,aim,yaw*Mathf.Deg2Rad,0);
+                float forePitch=Mathf.Asin(Mathf.Clamp(-foreAxis.y,-1,1))*Mathf.Rad2Deg;
+                float pitch=folded?lap.pitch:Mathf.Max(lap.pitch,forePitch-(whale?12f:lace?9f:17f));
+                float roll=settle.roll+(whale?(side=="Left"?18f:-18f):0);
+                if(folded)roll+=left?12f:-6f;
+                OrientHand(side,fore,hand,line,pitch,82f,roll);
                 var mid=Bone(side+"HandMiddle1");
-                if(mid)EaseWrist(fore,hand,mid,motion.Actor=="deepseek"?30f:26f);
+                if(mid)EaseWrist(fore,hand,mid,whale?17f:19f);
                 return;
             }
 

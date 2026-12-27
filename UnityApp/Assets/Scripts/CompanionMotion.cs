@@ -57,7 +57,7 @@ namespace WhaleFocus
             if(Actor=="claude" || fins!=null){
                 if(Application.isFocused && Input.GetMouseButton(0) && !Ai.ProjectAgent.Open &&
                    !SettingsPanel.IsOpen && !StatsPanel.IsOpen && !TodoPanel.IsOpen){
-                    var center=camera.WorldToScreenPoint(head.TransformPoint(new Vector3(0,.202f,.035f)));
+                    var center=camera.WorldToScreenPoint(head.TransformPoint(cast.CrownOffset));
                     float radius=(camera.WorldToScreenPoint(head.position+camera.transform.right*.108f)
                         -camera.WorldToScreenPoint(head.position)).magnitude;
                     Vector2 pointer=Input.mousePosition;

@@ -9,10 +9,11 @@ namespace WhaleFocus
     public sealed class CastModel : MonoBehaviour
     {
         public static readonly string[] Ids={"deepseek","openai","claude","glm","kimi","qwen","gemini","xai"};
-        public static readonly string[] Labels={"鲸鱼娘","白银龙","Claude","GLM","Kimi","千问","Gemini","Grok"};
+        public static readonly string[] Labels={"鲸鱼娘","白银龙","圣教大小姐","狐狐","月月","国风大小姐","猫猫","嚣张真祖"};
         static readonly string[] Files={"ds","gpt","claude","glm","kimi","qwen","gemini","grok"};
         public string Id {get; private set;}
         internal Vector3 LipOffset {get;private set;}
+        internal Vector3 CrownOffset {get;private set;} = new Vector3(0,.202f,.035f);
         Texture2D diffuse,collar;
         Material surface,neckline;
         static readonly int Emission=Shader.PropertyToID("_EmissionColor");
@@ -48,8 +49,28 @@ namespace WhaleFocus
             if(!mat.HasProperty("_IrisLeft"))return;
             var lips=new CastFace(Id).LipLine;
             mat.SetVector("_LipLine",new Vector4(lips.x,lips.y,lips.radius,lips.curve));
+            mat.SetFloat("_NeutralSpeech",Id=="openai"?1:0);
+            CastHair.BindColour(mat,Id);
+            CastTrim.Throat.For(Id).Paint(mat);
             mat.SetFloat("_QwenHair",Id=="qwen"?1:0);
             mat.SetFloat("_WhaleHair",Id=="deepseek"?1:0);
+            // Project in the same bind-space units as the iris (1.12 units/mm).
+            // Measure the canthi from each iris toward the nose and the temple.
+            // The arch runs along the inside of the upper lashes, not their tips.
+            var (aperture,lash,surfaceDepth)=Id switch{
+                //                  inner outer  top bottom      rise  tilt width flick      face depth L/R, slope and clearance (mm)
+                "openai"  => (new Vector4(18.5f,24.8f,9.3f,12.9f), new Vector4(4.5f,1.6f,4.1f,1.4f),new Vector4(76,76,.298f,6.4f)),
+                "claude"  => (new Vector4(19.5f,24,10.8f,13.2f),new Vector4(7.6f,3.8f,4.15f,1.8f),new Vector4(91,93,.391f,8.4f)),
+                "glm"     => (new Vector4(19.9f,25.8f,11.5f,14.4f),new Vector4(7.3f,3.5f,4.55f,2.1f),new Vector4(79,80,.398f,7.3f)),
+                "kimi"    => (new Vector4(21,24.7f,11.0f,14.65f),new Vector4(7.1f,2.8f,3.85f,1.6f),new Vector4(74,74,.283f,6.7f)),
+                "qwen"    => (new Vector4(18.6f,25.4f,11.85f,14.3f),new Vector4(9.1f,2.6f,4.45f,1.5f),new Vector4(101,103,.344f,6.6f)),
+                "gemini"  => (new Vector4(20.6f,25.4f,13.45f,16.65f),new Vector4(10.8f,2.05f,4.68f,1.7f),new Vector4(97,97,.355f,11.25f)),
+                "xai"     => (new Vector4(21.5f,25.4f,11.75f,15.6f),new Vector4(8.2f,5.8f,4.6f,1.65f),new Vector4(72,77,.337f,9.55f)),
+                _         => (new Vector4(21,26.8f,12.1f,15.3f),new Vector4(8.7f,1.9f,4.38f,1.25f),new Vector4(107,106,.306f,7.1f))
+            };
+            mat.SetVector("_LidShape",aperture);
+            mat.SetVector("_LashArc",lash);
+            mat.SetVector("_EyeSurface",surfaceDepth);
             void Set(Vector4 left,Vector4 right,int hue,int other=-1){
                 Vector4 Tint(int v)=>new Vector4((v>>16)/255f,((v>>8)&255)/255f,(v&255)/255f,1);
                 mat.SetVector("_IrisLeft",left);
@@ -174,7 +195,7 @@ namespace WhaleFocus
                 boneIndex2=bones[2],weight2=values[2]/sum,boneIndex3=bones[3],weight3=values[3]/sum
             };
         }
-        void AnimateMesh(Vector3[] pos,Vector3[] normals,Vector2[] uv,BoneWeight[] weights,int[] triangles,float[] folds,Vector3[] guide,Vector4[] regions,int skull)
+        void AnimateMesh(Vector3[] pos,Vector3[] normals,Vector2[] uv,BoneWeight[] weights,int[] triangles,float[] folds,Vector3[] guide,Vector4[] regions,int skull,Transform[] bones)
         {
             var face=new CastFace(Id);
             var verts=new System.Collections.Generic.List<Vector3>(pos);
@@ -213,8 +234,7 @@ namespace WhaleFocus
                 ns.Add((ns[i]+ns[j]).normalized);tex.Add((tex[i]+tex[j])*.5f);
                 shading.Add((shading[i]+shading[j])*.5f);
                 hairMap.Add((hairMap[i]+hairMap[j])*.5f);
-                bw.Add(Id=="deepseek"?MidSkin(bw[i],bw[j]):
-                    bw[i].weight0>=bw[j].weight0?bw[i]:bw[j]);
+                bw.Add(MidSkin(bw[i],bw[j]));
                 return index;
             }
             // A UV split can carry two different normals at the same edge.
@@ -245,7 +265,8 @@ namespace WhaleFocus
             }
             var original=triangles;
             if(DesktopQuality.Level>0)triangles=CastFace.SplitEdges(triangles,Curve);
-            triangles=face.Refine(triangles,Sample,RefineFace);
+            var jaw=new CastSculpt.Mandible(Id);
+            triangles=face.Refine(triangles,Sample,RefineFace,jaw.Contains);
             if(Id=="deepseek" && DesktopQuality.Level>0)
                 triangles=CastSculpt.RoundWhaleLocks(verts,triangles,Split);
             if(Id=="xai")for(int i=0;i<verts.Count;i++)
@@ -259,7 +280,14 @@ namespace WhaleFocus
                 speech[i]=verts[i]-closed;
                 verts[i]=closed;
             });
+            var contour=jaw.Fit(verts,ns,bw,skull);
             if(Id=="deepseek")CastSculpt.ShapeWhaleJaw(verts,ns,bw,skull);
+            CastTrim.Throat.For(Id).Bind(Id,bones,skull,verts,ns,bw,hairMap);
+            CastTrim.UnderFringe(Id,verts,ns);
+            if(Id=="xai")CastTrim.BindTwinTails(verts,bw,skull,bones);
+            CastTrim.FitLace(Id,verts,bw,bones,geometry.bindposes);
+            var sleevePrint=Id=="claude"?verts.ToArray():null;
+            if(sleevePrint!=null)CastTrim.CentreLacedSleeves(verts,bw,bones,geometry.bindposes);
             geometry.SetVertices(verts);geometry.SetUVs(0,tex);
             geometry.subMeshCount=collar?2:1;
             geometry.SetTriangles(triangles,0,seam,0);
@@ -268,7 +296,11 @@ namespace WhaleFocus
             geometry.boneWeights=bw.ToArray();
             var zones=new System.Collections.Generic.List<Vector4>(verts.Count);
             // Preserve the original texture projection for the iris and lips.
-            var projection=verts.ToArray();
+            var projection=sleevePrint??verts.ToArray();
+            // Values above one in the second mask lane identify sleeves.
+            // This keeps embroidery off adjacent hair and the back skirts.
+            var sleeveBones=Array.ConvertAll(bones,t=>t.name.EndsWith("Arm",StringComparison.Ordinal)
+                || t.name.Contains("sleeve fold") || t.name.Contains("sleeve drape"));
             float rest=Id switch {"deepseek"=>2.5f,"glm"=>1.45f,"qwen"=>1.35f,"gemini"=>1.1f,"openai"=>.8f,"kimi"=>.95f,"xai"=>1.25f,_=>.68f};
             var blink=new Vector3[verts.Count];var smile=new Vector3[verts.Count];
             var gaze=new Vector3[verts.Count];
@@ -291,7 +323,7 @@ namespace WhaleFocus
                 face.Reaction(sample,out browArc[i].y,out cheekRise[i].y);
                 float ease=face.RestLid(sample,0,rest);
                 blink[i].y+=face.RestLid(sample,lid,rest)-ease;
-                verts[i]+=Vector3.up*ease;
+                verts[i]+=Vector3.up*(ease+face.BalanceEyes(sample));
                 float skin=face.FaceWeight(sample);
                 float hair=(1-skin)*Mathf.Max(FocusMotion.Ease(p.y,1.16f,1.36f),
                     FocusMotion.Ease(-p.z,.09f,.17f)*FocusMotion.Ease(p.y,.64f,1.06f));
@@ -311,7 +343,13 @@ namespace WhaleFocus
                         fold*=1-.62f*throat;
                     }
                 }
-                zones.Add(new Vector4(skin,hair,shift/.00225f,fold));
+                skin=Mathf.Max(skin,contour[i]);
+                bool patch=Id=="glm" && Mathf.Abs(p.x)>.132f
+                    && Mathf.Abs(p.x)<.299f && Mathf.Abs(p.y-1)<.093f && Mathf.Abs(p.z-.017f)<.093f;
+                bool cloth=Id!="gemini" && (sleeveBones[bw[i].boneIndex0] || patch) && p.y<1.146f;
+                bool lining=(Id=="qwen" || Id=="kimi") && p.z>-.136f && p.z<.192f &&
+                    Mathf.Abs(p.x)<.395f && p.y>.345f && p.y<.975f && hairMap[i].x<.23f;
+                zones.Add(new Vector4(skin,cloth?2:lining?3:contour[i]>0?-contour[i]:hair,shift/.00225f,fold));
                 // Keep gaze, speech and eyelid vertices independent of nearby hair.
                 var region=hairMap[i];
                 region.y*=1-skin;
@@ -322,9 +360,11 @@ namespace WhaleFocus
                     tips[i].y+=tail*.064f;tips[i].z+=tail*.034f;
                 }
             }
+            if(Id=="gemini")CastTrim.CombGemini(verts,ns);
             geometry.SetNormals(ns);
             geometry.SetUVs(1,zones);
-            geometry.SetUVs(2,projection);
+            if(Id=="gemini")geometry.SetUVs(2,CastTrim.CatProjection(projection,tex));
+            else geometry.SetUVs(2,projection);
             geometry.SetVertices(verts);
             geometry.SetUVs(3,hairMap);
             if(smirk!=null)geometry.AddBlendShapeFrame("CastSmirk",100,smirk,null,null);
@@ -411,6 +451,13 @@ namespace WhaleFocus
                 var bone=bones[i]=new GameObject("mixamorig:"+name).transform;
                 bone.SetParent(parent<0?rig:bones[parent],false);
                 var joint=Vec(r);
+                // Read absolute bind coordinates first. Changing pivots here keeps
+                // the resting mesh, mouth, headwear and child joints in place.
+                if(sit && animate && (name=="Head"||name=="Neck")){
+                    var pivot=CastTrim.Throat.For(Id).Pivot(name=="Head");
+                    if(name=="Head")CrownOffset+=joint-pivot;
+                    joint=pivot;
+                }
                 bone.position=rig.TransformPoint(joint);
                 if(name=="Head"){
                     var lip=new CastFace(Id).LipPoint;
@@ -444,6 +491,7 @@ namespace WhaleFocus
                 var folds=SmoothSurface(pos,normals,triangles,weights,out var guide);
                 CastSculpt.Polish(pos,normals,guide,triangles,weights,folds,new CastFace(Id));
                 if(Id=="deepseek")CastSculpt.ShapeWhaleLocks(pos);
+                if(Id=="gemini")CastTrim.SeatStars(pos,normals,guide);
                 // FitHands has already partitioned both sleeves on all eight meshes.
                 int left=Array.FindIndex(bones,b=>b.name=="mixamorig:LeftUpLeg");
                 int right=Array.FindIndex(bones,b=>b.name=="mixamorig:RightUpLeg");
@@ -452,7 +500,7 @@ namespace WhaleFocus
                     var b=weights[i];
                     float leg=(Thigh(b.boneIndex0)?b.weight0:0)+(Thigh(b.boneIndex1)?b.weight1:0)
                         +(Thigh(b.boneIndex2)?b.weight2:0)+(Thigh(b.boneIndex3)?b.weight3:0);
-                    pos[i].z=FocusMotion.Drape(pos[i].x,pos[i].y,pos[i].z,leg);
+                    if(Id=="gemini")pos[i].z=FocusMotion.Drape(pos[i].x,pos[i].y,pos[i].z,leg);
                     // Long locks rest against the cushion instead of hanging
                     // through the seat. Leave the neck, skirt front and arms free.
                     if (pos[i].z<-.105f && (Id=="kimi" || Id=="gemini" || Id=="glm" || Id=="claude" || Id=="xai")){
@@ -468,11 +516,13 @@ namespace WhaleFocus
                 hands=gameObject.AddComponent<CastHands>();
                 hands.Build(Id,rig,bones,pos,weights,ref triangles);
                 sleeves=new SleeveFit(Id,bones,pos,weights,ref triangles);
+                if(Id=="gemini")CastTrim.GatherSides(pos,weights,bones,ref triangles);
+                if(Id!="gemini")CastWardrobe.Seat(Id,bones,pos,normals,weights,regions,uv,diffuse,ref triangles);
                 sleeves.BindFolds(ref bones,ref bind);
                 locks.Bind(ref bones,ref bind,pos,weights,regions);
-                if(Id=="deepseek" && skull>=0)Fins=new WhaleFins(skull,ref bones,ref bind);
+                if(skull>=0 && WhaleFins.Available(Id))Fins=new WhaleFins(Id,skull,ref bones,ref bind);
                 geometry.bindposes=bind;
-                AnimateMesh(pos,normals,uv,weights,triangles,folds,guide,regions,skull);
+                AnimateMesh(pos,normals,uv,weights,triangles,folds,guide,regions,skull,bones);
             }else{
                 geometry.bindposes=bind;
                 geometry.vertices=pos;geometry.normals=normals;geometry.uv=uv;geometry.triangles=triangles;
@@ -499,7 +549,7 @@ namespace WhaleFocus
             skin.localBounds=new Bounds(new Vector3(0,.3f,0),new Vector3(2.6f,2.6f,2.6f));
             skin.quality=SkinQuality.Bone4;skin.updateWhenOffscreen=true;
             if(seated && surface.HasProperty("_IrisLeft"))
-                trim=new CastTrim(pos,weights,triangles).Build(Id,rig,bones,bind,surface,uv,normals,diffuse,field);
+                trim=new CastTrim(pos,weights,triangles,Id=="gemini").Build(Id,rig,bones,bind,surface,uv,normals,diffuse,field,Fins);
             if(seated)diffuse.Apply(false,true);
             if(sit)foreach(var bone in bones){
                 if(bone.name.EndsWith("UpLeg"))bone.localRotation=Quaternion.Euler(-89,0,0);
